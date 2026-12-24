@@ -1,16 +1,15 @@
 /* ====================================================================================
  *  deck_mod.h -- what the game does differently on a Steam Deck.
  *
- *  The screen there is always 1280x800 on a small APU that shares its power and memory
- *  between the processor and the graphics, so three things are set for it:
+ *  MEASURED on a Deck OLED (GDI mission 10, 1280x800, everything on, tests/deck/live.sh):
+ *  20 ms a frame. The processor and the graphics share fifteen watts and are both held back
+ *  by that, so the usual remedies do nothing: Mesa's own thread (mesa_glthread) made it
+ *  0.4 ms slower, a 2048 shadow map with less occlusion saved 0.3 ms, within the noise, and
+ *  with seven effects off it was still 17 ms. So the picture stays whole, and:
  *
- *    THE DRIVER'S OWN THREAD. This renderer sends a very large number of small GL calls,
- *    and a frame waits mostly on the processor. Mesa can carry them out on a second core
- *    (mesa_glthread); it has to be asked before the first GL context exists.
- *
- *    FIRST-RUN SETTINGS, used only while the player has no settings file. Vertical sync
- *    on, because frames nobody sees cost battery and heat, and the shadow map and the
- *    occlusion at the size an 800-line picture can show.
+ *    VERTICAL SYNC ON, on the first run (no settings file yet), for the lighter scenes that
+ *    would otherwise draw frames nobody sees. It does not even out the 20 ms ones: that is
+ *    what Steam's own frame limit is for (45 on the 90 Hz panel).
  *
  *    DITHER on the finished picture. Lighting is worked out in sixteen bits and shown in
  *    eight, and an OLED panel shows the steps in dark gradients that an LCD's glow hides.
@@ -53,14 +52,4 @@ static int deck_running(void)
     return known;
 }
 
-/* Before SDL_Init. A value the player set in Steam's launch options is kept. */
-static void deck_prepare(void)
-{
-    if (!deck_running()) return;
-#if defined(__linux__)
-    setenv("mesa_glthread", "true", 0);
-#endif
-    fprintf(stderr, "DECK|on|mesa_glthread=%s\n",
-            getenv("mesa_glthread") ? getenv("mesa_glthread") : "-");
-}
 #endif

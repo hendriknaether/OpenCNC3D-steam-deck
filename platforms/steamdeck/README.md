@@ -49,12 +49,16 @@ the Deck. The launcher installs the game data.
 On a Deck the game does these things by itself (`game/deck_mod.h`; `OPENCNC3D_DECK=0` turns
 them off):
 
-- asks the driver for a thread of its own (`mesa_glthread`), because this renderer waits
-  mostly on the processor. What it gains in a mission has not been measured yet;
-- on the first run: full screen at 1280x800, vertical sync on, a 2048 shadow map and two
-  occlusion slices. A settings file replaces all of that;
+- on the first run: full screen at 1280x800 and vertical sync on. A settings file replaces
+  that;
 - dithers the finished picture, so dark gradients show no steps on the OLED panel, and
   leaves black pixels off.
+
+A frame of a large mission takes about 20 ms with every effect on, a small one 17. Set the
+frame limit in the Deck's quick access menu to 45: that is an even pace on the 90 Hz panel,
+where 50 is not. The Deck is held back by its 15 watts, which the
+processor and the graphics share, so fewer effects gain little. `bash live.sh NAME CFG` from
+`tests/deck` measures it.
 
 ## HDR
 
@@ -77,7 +81,7 @@ keeps HDR off whatever the settings say.
 
 The interface never glows. The CRT filter turns the highlights off. `game/hdr_present.h` says
 how it works. Checked on a Deck OLED with test pictures (`tests/deck/test_hdr.c`); how a battle
-looks has not been judged yet.
+looks has not been judged yet. It costs about 0.5 ms a frame.
 
 ## Code
 

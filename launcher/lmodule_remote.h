@@ -416,7 +416,9 @@ static const char *const *lmod_all_files(const char *dir)
 int lmod_install_file(const char *dir,int target,const char *build,const char *zip,const char *expected,
                        int (*cb)(void *,int,int),void *user,char *err,int len)
 {
-    LZ_Lock lock;int own=0,ok;char sha[65];
+    LZ_Lock lock;int own=0,ok;char sha[65],base[64];
+    /* A build made here is 0.9.12+sha or -dirty and takes 0.9.12's package (lmod_base). */
+    if(build){lmod_base(build,base,sizeof base);build=base;}
     if(lz_is_private_developer(dir)){snprintf(err,(size_t)len,"This private source build is updated from its source checkout, not public game packages.");return 0;}
     if(target<0||target>1||!expected||!lmod_hex(expected)){snprintf(err,(size_t)len,"The module checksum is missing or invalid.");return 0;}
     if(!lz_sha256_file(zip,sha,err,len))return 0;

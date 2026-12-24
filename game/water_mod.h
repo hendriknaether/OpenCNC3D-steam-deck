@@ -925,7 +925,7 @@ static bool water_painted_floor(void)
     glBegin(GL_TRIANGLES);
     for (size_t i = 0; i < cells.size(); i++) {
         const PackCell& c = cells[i];
-        if ((!water_cell_wet(c) && !water_plane_covers(c)) || !cell_shown(c.x, c.y) || !cell_in_view(c.x, c.y)) continue;
+        if (!cell_shown(c.x, c.y) || !cell_in_view(c.x, c.y) || (!water_plane_covers(c) && !water_cell_wet(c))) continue;
         static const int corner[6][2] = { {0,0}, {0,1}, {1,0}, {1,0}, {0,1}, {1,1} };   /* NW SW NE, NE SW SE */
         for (int k = 0; k < 6; k++) {
             const int cx = c.x + corner[k][0], cz = c.y + corner[k][1];
@@ -2984,7 +2984,7 @@ static bool water_fx_draw_surface(bool lateSurface)
     g_waterArrayN = 0;
     for (size_t i = 0; i < cells.size(); i++) {
         const PackCell& c = cells[i];
-        if ((!water_cell_wet(c) && !water_plane_covers(c)) || !cell_shown(c.x, c.y) || !cell_in_view(c.x, c.y)) continue;
+        if (!cell_shown(c.x, c.y) || !cell_in_view(c.x, c.y) || (!water_plane_covers(c) && !water_cell_wet(c))) continue;
         const int cxs[6] = { c.x, c.x, c.x + 1, c.x + 1, c.x, c.x + 1 };
         const int czs[6] = { c.y, c.y + 1, c.y, c.y, c.y + 1, c.y + 1 };
         for (int k = 0; k < 6; k++) {

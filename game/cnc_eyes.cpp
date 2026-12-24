@@ -12581,7 +12581,7 @@ static void draw_water_quads(float du, float dv, float phase, bool warp, float u
     glBegin(GL_TRIANGLES);
     for (size_t i = 0; i < cells.size(); i++) {
         const PackCell& c = cells[i];
-        if ((!water_cell_wet(c) && !water_plane_covers(c)) || !cell_shown(c.x, c.y) || !cell_in_view(c.x, c.y)) continue;
+        if (!cell_shown(c.x, c.y) || !cell_in_view(c.x, c.y) || (!water_plane_covers(c) && !water_cell_wet(c))) continue;
         water_cell_tris(c, du, dv, phase, warp, uvScale);
     }
     glEnd();
@@ -49781,9 +49781,6 @@ static void deck_first_run(FxState* s)
 {
     if (!deck_running()) return;
     s->vsync = 1.0f;
-    s->shadow_res = 2048.0f;
-    s->shadow_soft *= 0.5f;        /* counted in the map's own texels: the same edge */
-    s->gtao_slices = 2.0f;
     fprintf(stderr, "DECK|first run settings\n");
 }
 
@@ -54848,7 +54845,6 @@ void game_shutdown(void)
 int main(int argc, char** argv)
 {
     opencnc3d_prefer_discrete_gpu();
-    deck_prepare();
     GameOpts o;
     memset(&o, 0, sizeof(o));
     const int prc = game_parse_args(argc, argv, &o);
@@ -55176,6 +55172,9 @@ int main(int argc, char** argv)
     const bool runAutomated = confine_automated(&o) || fs_background_only();
     const int hidpiWanted = hidpi_wanted_at_start(o.script, runAutomated);
     g_fxTaaSync = runAutomated ? 1 : 0;   /* (fx_post.h, the end of fx_taa_apply) */
+    /* those finishes cost more than the frame on a Steam Deck: a timed run turns them off to
+       measure what a player gets (tests/deck/live.sh) */
+    if (getenv("OPENCNC3D_AS_PLAYED")) g_fxTaaSync = 0;
     if (o.edit || hidpiWanted) flags |= SDL_WINDOW_ALLOW_HIGHDPI;
     /* --fullscreen. NOT combined with the hidden window a --shot run uses: a hidden
        window is never given the display's size, so the two together would report a
