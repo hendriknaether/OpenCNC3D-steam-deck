@@ -51,7 +51,8 @@ fetch() {   # fetch <url> <file> <expected-sha256>
 
 # Done already, and for both architectures? A half-finished earlier run, or an install
 # from before this script built universal, is rebuilt rather than trusted.
-universal() { lipo "$1" -verify_arch arm64 x86_64 2>/dev/null; }
+# One question per architecture: newer versions of lipo refuse two in one call.
+universal() { lipo "$1" -verify_arch arm64 2>/dev/null && lipo "$1" -verify_arch x86_64 2>/dev/null; }
 if universal "$SDK/lib/libSDL3.0.dylib" && universal "$SDK/lib/libSDL2-2.0.0.dylib" \
    && codesign -v "$SDK/lib/libSDL3.0.dylib" 2>/dev/null \
    && codesign -v "$SDK/lib/libSDL2-2.0.0.dylib" 2>/dev/null \
