@@ -41,7 +41,7 @@ set -e
 cd "$(dirname "$0")/../.."
 . tools/win/sources.sh
 
-win_list=$(for f in $WIN_GAME_C $WIN_MENU_C $WIN_VIDEO_C $WIN_AUDIO_C $WIN_APP_C \
+win_list=$(for f in $WIN_GAME_C $WIN_PAD_C $WIN_MENU_C $WIN_VIDEO_C $WIN_AUDIO_C $WIN_APP_C \
                     $WIN_NET_C $WIN_HTTP_C $WIN_EYES_CPP $WIN_APP_CPP $WIN_MENU_CPP; do basename "$f"; done | sort -u)
 
 # What the Mac scripts actually compile. Both scripts name their sources as paths with a

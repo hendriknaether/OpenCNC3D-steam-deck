@@ -24,6 +24,7 @@
 
 #include <SDL.h>
 #include <stdint.h>
+#include "pad_input.h"   /* a controller, for every event loop */
 
 #ifdef __cplusplus
 extern "C" {

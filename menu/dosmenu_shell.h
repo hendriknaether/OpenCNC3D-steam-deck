@@ -26,6 +26,7 @@
 #include "dosmenu.h"
 
 #include <SDL.h>
+#include "pad_input.h"   /* a controller, for every event loop */
 #ifdef __APPLE__
 #include <OpenGL/gl.h>
 #else

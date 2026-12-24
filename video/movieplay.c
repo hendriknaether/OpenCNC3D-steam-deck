@@ -27,6 +27,7 @@
  */
 
 #include "movieplay.h"
+#include "pad_input.h"   /* B on a controller is the Escape that skips a film */
 #include "vqaplay.h"
 #include "pngwrite.h"
 

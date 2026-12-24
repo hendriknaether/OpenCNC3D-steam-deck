@@ -20,6 +20,9 @@
 # point of that discipline is this build.
 WIN_GAME_C="game/dosbar.c game/hud640.c game/dosopt.c game/dossave.c"
 
+# The controller. Its own list because it is an SDL file and the ones above are not.
+WIN_PAD_C="game/pad_input.c"
+
 # The 1995 menu shell and the movie player.
 # mpbrowse.c is the internet game list as the screen sees it: it asks the list service for
 # open games and publishes this machine's own, both on a worker so the frame never waits.

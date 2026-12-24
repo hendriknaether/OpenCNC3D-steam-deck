@@ -224,7 +224,7 @@ compile_c() {
 }
 AUDIO_C89=$(echo $WIN_AUDIO_C | tr ' ' '\n' | grep -v audio_sdl.c | tr '\n' ' ')
 compile_c c89   $WIN_GAME_C $AUDIO_C89
-compile_c gnu99 audio/audio_sdl.c $WIN_MENU_C $WIN_VIDEO_C $WIN_APP_C
+compile_c gnu99 audio/audio_sdl.c $WIN_PAD_C $WIN_MENU_C $WIN_VIDEO_C $WIN_APP_C
 # The scheduler is strict C89; the socket file needs gnu89 for the winsock headers.
 #
 # NAMED ONE BY ONE, and that is a trap this build has already fallen into. Every other

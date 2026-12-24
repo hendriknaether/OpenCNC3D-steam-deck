@@ -85,7 +85,7 @@ AUDIO_OBJ=""
 # mpbrowse.c is the internet game list; lnet.c and ljson.c are the HTTP client and JSON
 # reader it asks through, shared with the launcher rather than copied into a second set
 # that would drift away from it.
-for f in ../game/dosbar.c ../game/hud640.c ../game/dosopt.c ../game/dossave.c ../menu/dosmenu.c ../menu/dosops.c ../menu/doslobby.c ../menu/dosmp.c ../menu/dosmenu_shell.c \
+for f in ../game/pad_input.c ../game/dosbar.c ../game/hud640.c ../game/dosopt.c ../game/dossave.c ../menu/dosmenu.c ../menu/dosops.c ../menu/doslobby.c ../menu/dosmp.c ../menu/dosmenu_shell.c \
          ../menu/mpbrowse.c ../launcher/lnet.c ../launcher/ljson.c \
          ../video/vqaplay.c ../video/movieplay.c ../video/moviesnd.c \
          ../video/pngwrite.c campaign.c logo3d.c $AUDIO_SRC; do
@@ -129,7 +129,7 @@ clang++ $OPENCNC3D_ARCH -std=c++14 -O2 -g -include "$BUILD_STAMP" -c opencnc3d.c
 # (a 50 character Homebrew path becomes a 36 character @executable_path one) so it would
 # fit anyway, but that is luck, not a property, and it stops being true the moment the
 # library or the prefix is renamed.
-clang++ $OPENCNC3D_ARCH -o opencnc3d opencnc3d.o $MODULE_OBJ cnc_eyes.o dosbar.o hud640.o dosopt.o dossave.o dosmenu.o dosops.o doslobby.o dosmp.o dosmenu_shell.o enhanced_menu.o map_import_ui.o \
+clang++ $OPENCNC3D_ARCH -o opencnc3d opencnc3d.o $MODULE_OBJ cnc_eyes.o pad_input.o dosbar.o hud640.o dosopt.o dossave.o dosmenu.o dosops.o doslobby.o dosmp.o dosmenu_shell.o enhanced_menu.o map_import_ui.o \
     vqaplay.o movieplay.o moviesnd.o pngwrite.o campaign.o logo3d.o lockstep.o net_udp.o netmatch.o netbeacon.o roomcode.o \
     mpbrowse.o lnet.o ljson.o $AUDIO_OBJ \
     $ARCHIVE_LIBS $(sdl2-config --libs) -Wl,-headerpad_max_install_names -framework OpenGL -lz -lcurl \

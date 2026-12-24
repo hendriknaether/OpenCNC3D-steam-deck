@@ -117,6 +117,7 @@
 #include "brain_path.h"
 
 #include <SDL.h>
+#include "pad_input.h"  /* before anything below asks SDL for the pointer */
 #include <signal.h>   /* the crash-stage handler below */
 #define GL_SILENCE_DEPRECATION 1
 #include <OpenGL/gl.h>
@@ -50894,6 +50895,9 @@ static void confine_apply(SDL_Window* win, bool wanted)
     fprintf(stderr, "CONFINE|%s\n", wanted ? "on" : "off");
 }
 
+#include "pad_core.h"
+#include "pad_mod.h"    /* the mission's side of a controller */
+
 /* One mission, played. Draws and swaps until the player leaves; never calls exit(),
    never touches the window or the context it was handed. The return value tells the
    shell whether to put the menu back (ESC) or close the program (window closed). */
@@ -51865,6 +51869,9 @@ int game_loop(SDL_Window* win, const GameOpts* o)
         }
 
         SDL_Event e;
+        pad_before_events(!g_optOpen && !g_cxOpen && !g_chatEntry && !g_editOn && !g_freeCam
+                          && !ptContained && !sim_over && !fxp_is_open() && !g_gunLaunch.active
+                          && !ga_open() && !rly_owns_input(), dw, dh, mscaleX, mscaleY);
         while (SDL_PollEvent(&e)) {
             drop_gestures_under_modal();
             if ((e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT)
@@ -51980,7 +51987,9 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                    right button chosen to drag is latched on its press, further down.
                (The Modern scheme changes no button: it changes what the right button's
                click does, and is handed to ui_rbtn_down and ui_lbtn_release there.)
-               FOUR THINGS ARE HELD BACK, each for its own reason:
+               FIVE THINGS ARE HELD BACK, each for its own reason:
+                 - a controller's click carries PAD_WHICH and always means the 1995 thing,
+                   since A and B are not a left and a right hand;
                  - a synthetic press carries AP_WHICH, so a scripted plan keeps the
                    buttons it asked for whatever a cfg lying in the folder has set;
                  - the pause dialog reads no button but the left one, so a swap there
@@ -51999,7 +52008,7 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                reach this statement and the suite cannot turn into a function of a
                player's setting. */
             if ((e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) &&
-                e.button.which != AP_WHICH &&
+                e.button.which != AP_WHICH && e.button.which != PAD_WHICH &&
                 !g_optOpen && !g_editOn && !fxp_is_open()) {
                 if (fx_mouse_scheme(&g_fx) == FX_MOUSE_LEFTHANDED) {
                     if (e.button.button == SDL_BUTTON_LEFT)
@@ -53431,7 +53440,7 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                            order in the press and it is the radar jump it always was.
                            The Modern scheme's left button never orders, so there it is
                            always the jump; its right button gives the radar order. */
-                        if (fx_mouse_scheme(&g_fx) == FX_MOUSE_MODERN
+                        if ((fx_mouse_scheme(&g_fx) == FX_MOUSE_MODERN && e.button.which != PAD_WHICH)
                             || !minimap_order(wx, wz)) {
                             g_camX = wx; g_camZ = wz;     /* radar jump */
                             camera_centre_on_map(dw, dh);
@@ -53500,8 +53509,8 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                            take the right button for look and for the zone and waypoint
                            erases, and the editor owns its own camera. */
                         ui_rbtn_down((float)mc, (float)mr, dw, dh, &lpress, &g_bandOn,
-                                     fx_mouse_scheme(&g_fx) == FX_MOUSE_MODERN,
-                                     fx_grab_button(&g_fx) == FX_GRAB_RIGHT);
+                                     fx_mouse_scheme(&g_fx) == FX_MOUSE_MODERN && e.button.which != PAD_WHICH,
+                                     fx_grab_button(&g_fx) == FX_GRAB_RIGHT && e.button.which != PAD_WHICH);
                     }
                 }
             } else if (e.type == SDL_MOUSEBUTTONUP) {
@@ -53706,7 +53715,7 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                     }
                     ui_lbtn_release(bandC, bandR, (float)mc, (float)mr,
                                     dw, dh, g_bandOn, ldouble, SDL_GetModState(),
-                                    fx_mouse_scheme(&g_fx) == FX_MOUSE_MODERN);
+                                    fx_mouse_scheme(&g_fx) == FX_MOUSE_MODERN && e.button.which != PAD_WHICH);
                     lpress = false;
                     ldouble = false;
                     g_bandOn = false;
@@ -53869,6 +53878,8 @@ int game_loop(SDL_Window* win, const GameOpts* o)
             }
         }
 
+        pad_mission_end();
+        pad_after_events(sim_over, dw, dh, mscaleX, mscaleY);
         perf_trace_events_end();
         double now = sprobe_now((double)SDL_GetTicks());
         if (g_sprobe.on && g_sprobe.seen == 0 && g_sprobe.mode >= 0
@@ -53966,6 +53977,8 @@ int game_loop(SDL_Window* win, const GameOpts* o)
         if (ks[SDL_SCANCODE_UP]    || (wasd && ks[SDL_SCANCODE_W])) dr -= 1.0f;
         if (ks[SDL_SCANCODE_DOWN]  || (wasd && ks[SDL_SCANCODE_S])) dr += 1.0f;
         if (dc != 0.0f && dr != 0.0f) { dc *= 0.70710678f; dr *= 0.70710678f; }
+        /* the controller's right stick, as far as it is pushed */
+        { float px, py; pad_camera(&px, &py); dc += px; dr += py; }
         if (dc != 0.0f || dr != 0.0f)
             pan_screen_px(dc * KEY_SPEED * camDt, dr * KEY_SPEED * camDt, dw, dh);
 

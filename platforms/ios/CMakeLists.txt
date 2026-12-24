@@ -30,7 +30,7 @@ foreach(required "${DEPS}/lib/libSDL2.a" "${DEPS}/lib/libGL4ES.a" "${BRAIN}")
 endforeach()
 set(R "${OPENCNC3D_SOURCE_ROOT}")
 set(CORE
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/ios_game_bridge.cpp" "${R}/game/dosbar.c" "${R}/game/hud640.c" "${R}/game/dosopt.c" "${R}/game/dossave.c"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/ios_game_bridge.cpp" "${R}/game/pad_input.c" "${R}/game/dosbar.c" "${R}/game/hud640.c" "${R}/game/dosopt.c" "${R}/game/dossave.c"
   "${R}/menu/dosmenu.c" "${R}/menu/dosops.c" "${R}/menu/doslobby.c" "${R}/menu/dosmp.c" "${R}/menu/enhanced_menu.cpp"
   "${R}/video/pngwrite.c" "${R}/app/logo3d.c"
   "${R}/net/lockstep.c" "${R}/net/net_udp.c" "${R}/net/netmatch.c" "${R}/net/netbeacon.c" "${R}/net/roomcode.c")
