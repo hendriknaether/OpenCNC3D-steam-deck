@@ -124,9 +124,63 @@ static void change_of_hands(void)
     fresh(0, 0); I.buttons = PADB_UP; run(20); E.mission = 1; run(900); I.buttons = 0; run(10);
     CHECK(!seen[PADA_GROUP_SAVE] && !seen[PADA_GROUP_RECALL]);
 }
+static void order_wheel(void)
+{
+    /* hold, point, let go; the stick that points neither moves the pointer nor, still over
+       when the wheel has closed, throws it */
+    fresh(1, 1); I.lt = 1; run(20); CHECK(O.wheel == PADW_ORDER && O.slice == -1);
+    I.lx = 1; run(50); CHECK(O.slice == 2 && O.dx == 0);
+    I.lt = 0; run(10); CHECK(seen[PADA_ORDER_PICK] == 1 && arg_of[PADA_ORDER_PICK] == 2 && O.wheel == 0);
+    run(100); CHECK(O.dx == 0 && total() == 1);
+    I.lx = 0; run(10); I.lx = 1; run(10); CHECK(O.dx > 0);
+    /* all eight, clockwise from the top, on the other stick */
+    { int k; for (k = 0; k < 8; k++) {
+        fresh(1, 1); I.lt = 1; run(20); I.rx = sinf((float)k * 0.785398f); I.ry = -cosf((float)k * 0.785398f);
+        run(20); CHECK(O.slice == k && O.camx == 0 && O.camy == 0); } }
+    /* a stick already over when it opens is not pointing */
+    fresh(1, 1); I.lx = 1; run(20); I.lt = 1; run(200); CHECK(O.slice == -1);
+    I.lt = 0; run(10); CHECK(total() == 0);
+    /* a flick: the stick springs back a moment before the trigger comes up. Later it is nothing */
+    fresh(1, 1); I.lt = 1; run(20); I.ly = -1; run(30); I.ly = 0; run(100); I.lt = 0; run(10); CHECK(seen[PADA_ORDER_PICK] == 1);
+    fresh(1, 1); I.lt = 1; run(20); I.ly = -1; run(30); I.ly = 0; run(400); CHECK(O.slice == -1); I.lt = 0; run(10); CHECK(total() == 0);
+    /* on the line between two slices it does not flicker */
+    fresh(1, 1); I.lt = 1; run(20); I.lx = sinf(0.36f); I.ly = -cosf(0.36f); run(20); CHECK(O.slice == 0);
+    I.lx = sinf(0.43f); I.ly = -cosf(0.43f); run(20); CHECK(O.slice == 0);
+    I.lx = sinf(0.60f); I.ly = -cosf(0.60f); run(20); CHECK(O.slice == 1);
+    /* B closes and does nothing else; A orders at once and is no click afterwards */
+    fresh(1, 1); I.lt = 1; run(20); I.ly = 1; run(20); press(PADB_B, 30); CHECK(O.wheel == 0 && total() == 0);
+    I.lt = 0; run(20); CHECK(total() == 0);
+    fresh(1, 1); I.lt = 1; run(20); I.ly = 1; run(20); press(PADB_A, 400);
+    CHECK(seen[PADA_ORDER_PICK] == 1 && total() == 1 && O.box == 0); I.lt = 0; run(20); CHECK(total() == 1);
+    /* not over a press in flight, not in a menu, and a dialog closes it */
+    fresh(1, 1); I.buttons = PADB_A; run(400); I.lt = 1; run(20); CHECK(O.wheel == 0 && O.box > 0);
+    fresh(0, 0); I.lt = 1; I.buttons = PADB_R1; run(20); CHECK(O.wheel == 0 && total() == 0);
+    fresh(1, 1); I.lt = 1; run(20); I.ly = 1; run(20); E.mission = 0; run(20); CHECK(O.wheel == 0); I.lt = 0; run(20); CHECK(total() == 0);
+    fresh(1, 1); I.lt = 1; run(20); press(PADB_MENU, 30); CHECK(seen[PADA_ESCAPE] == 1 && O.wheel == 0 && total() == 1);
+}
+static void build_wheel(void)
+{
+    /* A builds as often as it is pressed, and letting go then only closes */
+    fresh(1, 1); I.buttons = PADB_R1; run(20); CHECK(O.wheel == PADW_BUILD);
+    I.lx = 1; run(20); press(PADB_A, 30); press(PADB_A, 30); CHECK(seen[PADA_BUILD_PICK] == 2 && arg_of[PADA_BUILD_PICK] == 2 && O.wheel);
+    press(PADB_X, 30); CHECK(seen[PADA_BUILD_UNDO] == 1 && !seen[PADA_ATTACK_MOVE]);
+    I.buttons = 0; run(10); CHECK(O.wheel == 0 && total() == 3);
+    /* one hand: point and let go */
+    fresh(1, 1); I.buttons = PADB_R1; run(20); I.lx = -1; run(20); I.buttons = 0; run(10);
+    CHECK(seen[PADA_BUILD_PICK] == 1 && arg_of[PADA_BUILD_PICK] == 6);
+    /* only looking builds nothing */
+    fresh(1, 1); I.buttons = PADB_R1; run(500); press(PADB_A, 30); I.buttons = 0; run(10); CHECK(total() == 0);
+    /* a page turned under a stick still over is not chosen from, and no group is recalled */
+    fresh(1, 1); I.buttons = PADB_R1; run(20); I.lx = 1; run(20); press(PADB_RIGHT, 30); press(PADB_LEFT, 30); press(PADB_L1, 30);
+    CHECK(seen[PADA_BUILD_PAGE] == 3 && arg_of[PADA_BUILD_PAGE] == 1 && O.slice == -1);
+    I.buttons = 0; run(10); CHECK(total() == 3);
+    /* a direction held into it is no group, nor one held out of it */
+    fresh(1, 1); I.buttons = PADB_UP; run(20); I.buttons |= PADB_R1; run(900); I.buttons = PADB_UP; run(900); I.buttons = 0; run(20);
+    CHECK(total() == 0);
+}
 int main(void)
 {
-    stick(); tap_and_double(); trigger(); box(); off_the_field(); groups(); buttons(); menus(); change_of_hands();
+    stick(); tap_and_double(); trigger(); box(); off_the_field(); groups(); buttons(); menus(); change_of_hands(); order_wheel(); build_wheel();
     printf("PADCORE|%s|checks=%d|fails=%d\n", fails ? "FAIL" : "PASS", checks, fails);
     return fails != 0;
 }

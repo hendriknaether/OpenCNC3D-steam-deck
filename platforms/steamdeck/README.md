@@ -13,16 +13,32 @@ the Steam Deck. `OPENCNC3D_NO_PAD=1` turns the support off.
 | Y | Select everything on screen | |
 | L1 (hold) | Add to the selection; with units selected, queue the order (Enhanced) | |
 | D-pad | Groups 1 to 4. Tap: recall. Double tap: recall and go there. Hold: save | Arrow keys |
+| L2 (hold) | Order wheel | |
+| R1 (hold) | Build wheel | |
 | L3 / R3 | Centre on the selection / near or far zoom | |
 | Menu | Game menu | Enter |
 
-L2, R1 and View do nothing yet: they are reserved for the order wheel, the build wheel and
-pause-and-order. In the editor, a rally or a Gun Game mini-game the controller works as it
+View does nothing yet: it is reserved for pause-and-order. In the editor, a rally or a Gun Game mini-game the controller works as it
 does in a menu.
 
 A press beside a unit counts as a press on it: your own units while nothing is selected or
 L1 is held, enemies while something is selected. Mouse and controller can be mixed freely.
 Controller clicks always follow the Classic mouse scheme, whatever the setting.
+
+## The wheels
+
+Hold, point with either stick, let go. The stick back in the middle points at nothing, B
+closes. The pointer and the camera stand still while a wheel is open.
+
+**Orders (L2)**, clockwise from the top: attack here (force fire at the pointer), guard, stop,
+scatter, deploy (the MCV, or a transport's passengers), sell, repair, go to the base. What
+cannot be done now is grey. Sell and repair stay on until B.
+
+**Building (R1)**: pages of eight, in the sidebar's order. A builds and keeps the wheel open,
+so three presses queue three tanks; X does what a right click on the picture does (take one
+off the queue, hold, cancel). D-pad left and right or L1 turn the page. Letting go builds what
+is pointed at unless A or X was used already. When a building is ready the wheel opens on its
+page, and choosing it hands the pointer the building to place. Superweapons are the last page.
 
 ## Steam Deck layout
 
@@ -86,4 +102,5 @@ looks has not been judged yet. It costs about 0.5 ms a frame.
 ## Code
 
 `game/pad_core.h` holds the rules, `game/pad_input.c` the SDL side, `game/pad_mod.h` the
-mission side. Tests: `sh tests/pad/run.sh`. The Deck: `sh tests/deck/run.sh`.
+mission side, `game/pad_wheel.h` the wheels. The script verb `padwheel` shows them without a
+controller. Tests: `sh tests/pad/run.sh`. The Deck: `sh tests/deck/run.sh`.

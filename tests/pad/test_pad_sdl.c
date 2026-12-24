@@ -77,6 +77,14 @@ int main(void)
     axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -1); frames(2);
     CHECK(nc == 1 && cmd[0].what == PADA_BOX_DONE && cmd[0].size > 0 && n == 0);
 
+    /* the order wheel: a flick up lands on the aim point; a mission can close the other one */
+    clear(); M.snap = 1; axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, 1); frames(3); axis(1, -1); frames(3);
+    { int s; CHECK(pad_wheel(&s) == PADW_ORDER && s == 0); }
+    axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, -1); frames(2); axis(1, 0); frames(2); M.snap = 0;
+    CHECK(nc == 1 && cmd[0].what == PADA_ORDER_PICK && cmd[0].arg == 0 && cmd[0].x == 300 && !pad_wheel(NULL));
+    clear(); button(10, 1); frames(3); CHECK(pad_wheel(NULL) == PADW_BUILD); pad_wheel_close(); frames(3);
+    CHECK(!pad_wheel(NULL)); button(10, 0); frames(2); CHECK(nc == 0 && n == 0);
+
     /* a hand on the mouse takes over */
     SDL_Delay(150); memset(&e, 0, sizeof e); e.type = SDL_MOUSEMOTION; e.motion.x = 50; e.motion.y = 60;
     clear(); SDL_PushEvent(&e); frame(); CHECK(count(SDL_MOUSEMOTION) == 1 && !pad_active());

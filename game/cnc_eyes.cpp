@@ -22641,6 +22641,9 @@ static void report_placement(void)
    multiply-adds, so this stays affordable on the Pentium the Voodoo2 will be bolted to. */
 
 static void begin_overlay(int fbw, int fbh);
+/* The controller's order and build wheels, pad_wheel.h, included far below. */
+static void pad_draw_wheel(int fbw, int fbh);
+static void pad_script(const char* arg, int fbw, int fbh);
 /* Defined in unitcard_mod.h, included far below: is this point on the unit card, and
    a left press on it. Every ladder that decides what a press or a pointer means asks
    uc_over before it reaches the map, for the same reason it asks sb_over_panel. */
@@ -36983,6 +36986,7 @@ static void draw_frame(int fbw, int fbh)
         && !ga_draw_panel(fbw, fbh) && !gun_game_hud(fbw, fbh))
         gun_game_draw_hover(fbw, fbh);
     rly_draw_hud(fbw, fbh);   /* a Rally's chooser, race HUD and results (rally_mod.h) */
+    if (!g_cxOpen && !g_optOpen && !g_chatEntry && !g_gameOver.valid) pad_draw_wheel(fbw, fbh);
     draw_chat_feed(fbw, fbh);
 
     /* Do_Win / Do_Lose, the announcement half. THE CONSOLE DOES NOT PRINT TEXT: it
@@ -42172,6 +42176,8 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
         ui_guard();
     } else if (!strcmp(cmd, "scatter")) {
         ui_scatter();
+    } else if (!strcmp(cmd, "padwheel")) {
+        pad_script(arg, fbw, fbh);
     } else if (!strcmp(cmd, "base")) {
         ui_base_jump(fbw, fbh);
     } else if (!strcmp(cmd, "rebuild")) {
@@ -54071,7 +54077,7 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                 edgePushed = playtest_edge_push(win, ptOxPts, ptOyPts, dw, dh,
                                                 mscaleX, mscaleY, &edgeC, &edgeR);
         }
-        if (!g_editOn && edgeArmed && !cam_pan_busy() && haveFocus &&
+        if (!g_editOn && edgeArmed && !cam_pan_busy() && haveFocus && !pad_wheel(NULL) &&
             (edgePushed || edge_scroll_allowed(edgeC, edgeR, dw, dh)))
             edge_step(edgeC, edgeR, dw, dh, camDt);
         }

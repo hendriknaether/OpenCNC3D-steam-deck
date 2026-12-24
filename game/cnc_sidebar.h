@@ -5026,6 +5026,8 @@ static void sb_toggle_sell(void)
     printf("SIDEBAR-INPUT|sell|%s\n", g_sbSellOn ? "on" : "off");
 }
 
+static bool sb_item_press(int idx, bool right);   /* the last arm of sb_click */
+
 /* returns true when the click was consumed by the panel */
 static bool sb_click(float col, float row, int fbw, int fbh, bool right)
 {
@@ -5148,7 +5150,13 @@ static bool sb_click(float col, float row, int fbw, int fbh, bool right)
     const int idx = sb_display_index(c,slot);
     if (idx < 0 || idx >= (int)g_sbState.entry.size()) return true;
     if (!eh_enabled() && g_sbState.entry[idx].column != c) return true;   /* past the end of this column */
+    return sb_item_press(idx, right);
+}
 
+/* A press on one buildable, wherever its picture was: here or on the controller's build
+   wheel (pad_wheel.h), which draws the same list its own way. */
+static bool sb_item_press(int idx, bool right)
+{
     {
         const size_t i = (size_t)idx;
         const SbEntry& e = g_sbState.entry[i];

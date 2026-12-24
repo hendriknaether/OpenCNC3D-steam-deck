@@ -29,6 +29,7 @@ static int        s_have;               /* and it is known                      
 static int        s_active;             /* the controller was used last                   */
 static int        s_add;                /* L1                                             */
 static float      s_camx, s_camy, s_box;
+static int        s_wheel, s_slice = -1;
 static float      s_press_x, s_press_y; /* where the current press would land             */
 static float      s_tap_x, s_tap_y;     /* where the last tap landed                      */
 
@@ -232,7 +233,7 @@ static void pad_carry_out(const PadAct* a, Uint32 win)
         if (e) { e->wheel.windowID = win; e->wheel.which = PAD_WHICH; e->wheel.y = a->arg; }
         break;
     }
-    case PADA_ATTACK_MOVE:
+    case PADA_ATTACK_MOVE: case PADA_ORDER_PICK:
         pad_command(a->what, a->arg, s_ctx.snap ? s_ctx.snap_x : s_x,
                     s_ctx.snap ? s_ctx.snap_y : s_y, 0.0f);
         break;
@@ -268,6 +269,7 @@ static void pad_step(void)
         s_core.prev = 0;
         for (i = 0; i < out.count; i++) pad_carry_out(&out.act[i], id);
         s_camx = s_camy = s_box = 0.0f;
+        s_wheel = 0; s_slice = -1;
         s_add = 0;
         if (pause) pad_push_key(id, SDLK_ESCAPE);
         if (win) s_lost = 0;
@@ -291,6 +293,7 @@ static void pad_step(void)
     pad_core_step(&s_core, &in, &env, &out);
     s_add = s_mission && (s_core.prev & PADB_L1);
     s_camx = out.camx; s_camy = out.camy; s_box = out.box;
+    s_wheel = out.wheel; s_slice = out.slice;
 
     if (s_core.prev || out.dx != 0.0f || out.dy != 0.0f || s_camx != 0.0f || s_camy != 0.0f)
         s_active = 1;
@@ -394,4 +397,17 @@ int pad_box(float* x, float* y, float* half)
     if (s_box <= 0.0f) return 0;
     *x = s_x; *y = s_y; *half = s_box;
     return 1;
+}
+
+int pad_wheel(int* slice)
+{
+    if (slice) *slice = s_slice;
+    return s_wheel;
+}
+
+void pad_wheel_close(void)
+{
+    pad_wheel_shut(&s_core);
+    s_wheel = 0;
+    s_slice = -1;
 }

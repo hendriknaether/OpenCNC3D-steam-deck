@@ -22,7 +22,7 @@ enum {
     PADB_L1 = 1 << 8, PADB_R1 = 1 << 9,
     PADB_UP = 1 << 10, PADB_RIGHT = 1 << 11, PADB_DOWN = 1 << 12, PADB_LEFT = 1 << 13,
     /* made here from the triggers and A, never sent in */
-    PADB_PRIMARY = 1 << 16
+    PADB_PRIMARY = 1 << 16, PADB_ORDER = 1 << 17
 };
 
 typedef struct PadIn {
@@ -51,8 +51,13 @@ enum {
     PADA_WHEEL,                     /* arg: +1 up, -1 down                                */
     PADA_SELECT_VIEW, PADA_ATTACK_MOVE, PADA_CENTRE, PADA_ZOOM,
     PADA_GROUP_RECALL, PADA_GROUP_JUMP, PADA_GROUP_SAVE,     /* arg: slot 0..3            */
-    PADA_BOX_DONE, PADA_BOX_CANCEL  /* f: the box's half height, in pointer units         */
+    PADA_BOX_DONE, PADA_BOX_CANCEL, /* f: the box's half height, in pointer units         */
+    PADA_ORDER_PICK, PADA_BUILD_PICK, PADA_BUILD_UNDO,       /* arg: slice, 0..7           */
+    PADA_BUILD_PAGE                 /* arg: +1 next, -1 previous                          */
 };
+/* The wheels. Slice 0 is straight up and they go round clockwise. */
+enum { PADW_NONE = 0, PADW_ORDER, PADW_BUILD };
+#define PAD_SLICES 8
 typedef struct PadAct { int what; int arg; float f; } PadAct;
 
 #define PAD_MAX_ACTS 32
@@ -60,6 +65,7 @@ typedef struct PadOut {
     float dx, dy;                   /* pointer travel this step                           */
     float camx, camy;               /* camera push, -1..1                                 */
     float box;                      /* the growing box's half height, 0 when there is none */
+    int   wheel, slice;             /* the open wheel (PADW_*), what it points at or -1   */
     int   count;
     PadAct act[PAD_MAX_ACTS];
 } PadOut;
@@ -79,6 +85,9 @@ typedef struct PadTune {
     float box_min, box_max; /* the box's half height, in window heights                   */
     float box_secs;         /* time to grow from one to the other                         */
     double rep_first, rep_next;     /* the menu arrows' repeat                            */
+    float wheel_on, wheel_off;      /* tilt at which a slice is pointed at, and let go    */
+    float wheel_stay;               /* radians past its edge a slice keeps the stick      */
+    double wheel_ms;                /* a slice outlives the stick's spring back this long */
 } PadTune;
 
 static PadTune pad_tune_default(void)
@@ -89,6 +98,7 @@ static PadTune pad_tune_default(void)
     t.hold_ms = 280.0; t.save_ms = 600.0; t.double_ms = 350.0; t.double_dist = 0.05f;
     t.box_min = 0.05f; t.box_max = 0.42f; t.box_secs = 1.3f;
     t.rep_first = 400.0; t.rep_next = 120.0;
+    t.wheel_on = 0.55f; t.wheel_off = 0.35f; t.wheel_stay = 0.10f; t.wheel_ms = 220.0;
     return t;
 }
 
@@ -110,7 +120,12 @@ typedef struct PadCore {
     int      grp_last;      /* the group tapped last, for the double tap                  */
     double   grp_at;
     double   rep_at[4];
-    float    wheel;
+    float    scroll;        /* the menus' list scrolling, in wheel notches                */
+    int      ltrig;         /* the left trigger's latched state                           */
+    int      wheel, slice;  /* PadOut's                                                   */
+    double   slice_at;      /* when the stick last pointed at it                          */
+    int      used;          /* something was built already: letting go only closes        */
+    int      quiet;         /* 1 left stick, 2 right: dead until back in the middle       */
 } PadCore;
 
 static void pad_core_init(PadCore* c)
@@ -119,6 +134,7 @@ static void pad_core_init(PadCore* c)
     c->tune = pad_tune_default();
     c->tap_at = c->grp_at = -1e9;
     c->grp_last = -1;
+    c->slice = -1;
 }
 
 static void pad_emit(PadOut* o, int what, int arg, float f)
@@ -153,6 +169,18 @@ static float pad_box_size(const PadCore* c, const PadEnv* e)
     return (c->tune.box_min + (c->tune.box_max - c->tune.box_min) * k) * e->height;
 }
 
+/* A wheel closes. What is held, buttons and sticks, was meant for the wheel and is dead
+   until let go, or closing it would throw the pointer across the map. */
+static void pad_wheel_shut(PadCore* c)
+{
+    if (!c->wheel) return;
+    c->wheel = PADW_NONE;
+    c->slice = -1;
+    c->quiet = 3;
+    c->mute |= c->prev;
+    c->prev = 0;
+}
+
 /* EVERYTHING HELD IS LET GO: the pad was unplugged, the window lost the keyboard, or the
    input changed hands. A left press the game has seen always gets its release; a box is
    dropped, not selected; and no group is saved or recalled by it. */
@@ -165,7 +193,8 @@ static void pad_core_release(PadCore* c, PadOut* o)
     c->tap_at = c->grp_at = -1e9;
     c->grp_last = -1;
     for (i = 0; i < 4; i++) c->dir_spent[i] = 1;
-    c->wheel = 0.0f;
+    c->scroll = 0.0f;
+    pad_wheel_shut(c);
 }
 
 /* The click count this press has: 2 when it follows the last one closely in time and
@@ -181,6 +210,63 @@ static int pad_click_count(PadCore* c, const PadEnv* e)
     return c->tap_n;
 }
 
+/* A stick back in the middle may speak again. */
+static void pad_quiet(PadCore* c, const PadIn* in)
+{
+    const float d = c->tune.dead * c->tune.dead;
+    if (!(in->lx * in->lx + in->ly * in->ly > d)) c->quiet &= ~1;
+    if (!(in->rx * in->rx + in->ry * in->ry > d)) c->quiet &= ~2;
+}
+
+/* THE WHEELS: hold L2 for orders, R1 for building. Either stick points, so the thumb that
+   is free does it. Letting go carries out what is pointed at; so does A or R2, which keeps
+   the build wheel open for the next one. The stick back in the middle points at nothing,
+   B closes, and the pointer and the camera stand still meanwhile. */
+static void pad_wheel_step(PadCore* c, const PadIn* in, const PadEnv* e,
+                           unsigned down, unsigned up, PadOut* o)
+{
+    const int build = c->wheel == PADW_BUILD;
+    const unsigned holder = build ? PADB_R1 : PADB_ORDER;
+    const float turn = 6.2831853f, arc = turn / PAD_SLICES;
+    const float l = c->quiet & 1 ? 0.0f : sqrtf(in->lx * in->lx + in->ly * in->ly);
+    const float r = c->quiet & 2 ? 0.0f : sqrtf(in->rx * in->rx + in->ry * in->ry);
+    const float m = l >= r ? l : r;
+    if (m > c->tune.wheel_on || (c->slice >= 0 && m > c->tune.wheel_off)) {
+        const float x = l >= r ? in->lx : in->rx, y = l >= r ? in->ly : in->ry;
+        float a = atan2f(x, -y), off;           /* 0 is up, clockwise */
+        if (a < 0.0f) a += turn;
+        off = fabsf(a - (float)c->slice * arc);
+        if (off > turn * 0.5f) off = turn - off;
+        if (c->slice < 0 || off > arc * 0.5f + c->tune.wheel_stay)
+            c->slice = (int)(a / arc + 0.5f) % PAD_SLICES;
+        c->slice_at = e->now;
+    } else if (c->slice >= 0 && e->now - c->slice_at > c->tune.wheel_ms) c->slice = -1;
+
+    if (down & (PADB_B | PADB_MENU)) {
+        pad_wheel_shut(c);
+        if (down & PADB_MENU) pad_emit(o, PADA_ESCAPE, 0, 0.0f);
+        return;
+    }
+    if (build) {
+        const int page = (down & (PADB_RIGHT | PADB_L1)) ? 1 : (down & PADB_LEFT) ? -1 : 0;
+        if (page) {                 /* the next page is not chosen from by a stick still over */
+            pad_emit(o, PADA_BUILD_PAGE, page, 0.0f);
+            c->slice = -1;
+            c->quiet = 3;
+        }
+        if ((down & PADB_X) && c->slice >= 0) {
+            pad_emit(o, PADA_BUILD_UNDO, c->slice, 0.0f);
+            c->used = 1;
+        }
+    }
+    if (c->slice >= 0 && ((down & PADB_PRIMARY) || ((up & holder) && !c->used))) {
+        pad_emit(o, build ? PADA_BUILD_PICK : PADA_ORDER_PICK, c->slice, 0.0f);
+        c->used = 1;
+        if (!build) { pad_wheel_shut(c); return; }
+    }
+    if (up & holder) pad_wheel_shut(c);
+}
+
 static void pad_core_step(PadCore* c, const PadIn* in, const PadEnv* e, PadOut* o)
 {
     static const unsigned DIR[4] = { PADB_UP, PADB_RIGHT, PADB_DOWN, PADB_LEFT };
@@ -189,7 +275,10 @@ static void pad_core_step(PadCore* c, const PadIn* in, const PadEnv* e, PadOut* 
     int i;
 
     memset(o, 0, sizeof *o);
+    o->slice = -1;
 
+    if (c->ltrig ? in->lt < c->tune.trig_off : in->lt > c->tune.trig_on) c->ltrig = !c->ltrig;
+    if (c->ltrig) b |= PADB_ORDER;
     if (c->trig ? in->rt < c->tune.trig_off : in->rt > c->tune.trig_on) c->trig = !c->trig;
     if ((b & PADB_A) || c->trig) b |= PADB_PRIMARY;
 
@@ -208,14 +297,37 @@ static void pad_core_step(PadCore* c, const PadIn* in, const PadEnv* e, PadOut* 
     up = c->prev & ~b;
     c->prev = b;
 
+    pad_quiet(c, in);
+
+    /* ---- the wheels, which have every other control while one is open ---- */
+    if (c->wheel) {
+        pad_wheel_step(c, in, e, down, up, o);
+        pad_quiet(c, in);
+        o->wheel = c->wheel;
+        o->slice = c->slice;
+        return;
+    }
+    if (e->mission && (down & (PADB_ORDER | PADB_R1)) && !(b & PADB_PRIMARY)) {
+        c->wheel = down & PADB_ORDER ? PADW_ORDER : PADW_BUILD;
+        c->slice = -1;
+        c->used = 0;
+        c->quiet = 3;               /* a stick that was moving the pointer is not pointing */
+        c->tap_at = c->grp_at = -1e9;
+        c->grp_last = -1;
+        for (i = 0; i < 4; i++) c->dir_spent[i] = 1;
+        o->wheel = c->wheel;
+        pad_quiet(c, in);
+        return;
+    }
+
     /* ---- the pointer ---- */
     slow = e->slow > 0.0f && e->slow < 1.0f ? e->slow : 1.0f;
-    pad_stick(&c->tune, in->lx, in->ly, c->tune.curve, &sx, &sy);
+    pad_stick(&c->tune, c->quiet & 1 ? 0.0f : in->lx, c->quiet & 1 ? 0.0f : in->ly, c->tune.curve, &sx, &sy);
     o->dx = sx * c->tune.speed * slow * e->height * e->dt;
     o->dy = sy * c->tune.speed * slow * e->height * e->dt;
     c->tap_x += o->dx;
     c->tap_y += o->dy;
-    pad_stick(&c->tune, in->rx, in->ry, 1.4f, &sx, &sy);
+    pad_stick(&c->tune, c->quiet & 2 ? 0.0f : in->rx, c->quiet & 2 ? 0.0f : in->ry, 1.4f, &sx, &sy);
 
     /* ---- B backs out of ONE thing. A box being grown is that thing. ---- */
     if (down & PADB_B) {
@@ -284,9 +396,9 @@ static void pad_core_step(PadCore* c, const PadIn* in, const PadEnv* e, PadOut* 
                 c->rep_at[i] = e->now + c->tune.rep_next;
             }
         }
-        c->wheel = sy == 0.0f ? 0.0f : c->wheel - sy * 12.0f * e->dt;
-        if (c->wheel >= 1.0f)  { pad_emit(o, PADA_WHEEL, 1, 0.0f);  c->wheel -= 1.0f; }
-        if (c->wheel <= -1.0f) { pad_emit(o, PADA_WHEEL, -1, 0.0f); c->wheel += 1.0f; }
+        c->scroll = sy == 0.0f ? 0.0f : c->scroll - sy * 12.0f * e->dt;
+        if (c->scroll >= 1.0f)  { pad_emit(o, PADA_WHEEL, 1, 0.0f);  c->scroll -= 1.0f; }
+        if (c->scroll <= -1.0f) { pad_emit(o, PADA_WHEEL, -1, 0.0f); c->scroll += 1.0f; }
     }
 }
 #endif

@@ -2,7 +2,7 @@
 {
 	"version"		"3"
 	"title"		"OpenCNC3D"
-	"description"		"Stick or right trackpad moves the pointer, R2 or A clicks. R4 cancel, R5 attack-move, L4 select all on screen, L5 go to base."
+	"description"		"Stick or right trackpad moves the pointer, R2 or A clicks. Hold L2 for orders, R1 to build. R4 cancel, R5 attack-move, L4 select all on screen, L5 go to base."
 	"controller_type"		"controller_neptune"
 	"group"
 	{

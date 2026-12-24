@@ -61,6 +61,8 @@ static bool pad_aim(float c, float r, int w, int h, bool add, float* ac, float* 
     return *snap;
 }
 
+#include "pad_wheel.h"
+
 /* Before the mission reads its events. `live` is false while a dialog, the editor or a
    mini-game has the input: the controller then behaves as it does in a menu. */
 static void pad_before_events(bool live, int w, int h, float sx, float sy)
@@ -101,7 +103,15 @@ static void pad_box_corners(float c, float r, float half, int w, int h, float ou
 static void pad_after_events(bool sim_over, int w, int h, float sx, float sy)
 {
     static bool s_boxDrawn = false;
+    static int s_wheelWas = 0;
     PadCommand k;
+    const int wheel = sim_over ? 0 : pad_wheel(NULL);
+    if (wheel && wheel != s_wheelWas) {
+        int px = 0, py = 0;
+        pad_get_mouse_state(&px, &py);
+        pw_opened(wheel, (float)px * sx, (float)py * sy, w, h);
+    }
+    s_wheelWas = wheel;
     while (pad_take(&k)) {
         const float c = k.x * sx, r = k.y * sy;
         const bool add = k.add != 0;
@@ -138,6 +148,10 @@ static void pad_after_events(bool sim_over, int w, int h, float sx, float sy)
             pad_box_corners(c, r, k.size * sy, w, h, b);
             ui_band_select(b[0], b[1], b[2], b[3], w, h, add);
             break;
+        case PADA_ORDER_PICK:   pw_order(k.arg, c, r, add, w, h); break;
+        case PADA_BUILD_PICK:   pw_build(k.arg, false); break;
+        case PADA_BUILD_UNDO:   pw_build(k.arg, true); break;
+        case PADA_BUILD_PAGE:   pw_turn(k.arg); break;
         default: break;
         }
     }

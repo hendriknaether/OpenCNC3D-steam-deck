@@ -49,6 +49,8 @@ int  pad_take(PadCommand* out);             /* 1 while there is one             
 int  pad_active(void);                      /* the controller was used last               */
 void pad_camera(float* x, float* y);        /* -1..1 each                                 */
 int  pad_box(float* x, float* y, float* half);  /* 1 while a box is growing               */
+int  pad_wheel(int* slice);                 /* the open wheel, PADW_* (pad_core.h), or 0  */
+void pad_wheel_close(void);
 
 #ifdef __cplusplus
 }
