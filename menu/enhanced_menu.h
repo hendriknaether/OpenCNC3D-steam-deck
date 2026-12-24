@@ -144,7 +144,7 @@ void em_set_key_hooks(const EM_KeyHooks *hooks);
    press to em_keys_capture instead of the dialog. Escape cancels the wait. */
 int em_keys_capturing(void);
 void em_keys_capture(int keycode, int scancode);
-enum { EM_KEYS_SEAT = -400, EM_KEYS_DRAG = -430, EM_KEYS_OPEN = -436, EM_SCHEME_SEAT = -440 };
+enum { EM_KEYS_SEAT = -400, EM_KEYS_DRAG = -430, EM_KEYS_OPEN = -436, EM_SCHEME_SEAT = -440, EM_HDR_SEAT = -450 };
 /* the language row (EM_LANG_SEAT), its list (EM_LANG_SEAT - 1 - n for language n), the box's
    buttons (EM_LANG_SEAT - 20 .. - 22), and the list's own id in View::drop */
 enum { EM_LANG_SEAT = -340, EM_LANG_DROP = -40 };

@@ -11,6 +11,21 @@ static double pq(double nits)
     const double y = pow(nits / 10000.0, 0.1593017578125);
     return pow((0.8359375 + 18.8515625 * y) / (1.0 + 18.6875 * y), 78.84375);
 }
+/* The chromaticity of a PQ-coded BT.2020 pixel, worked out from the standards and not from
+   the shader's matrices. */
+static double unpq(int code)
+{
+    const double e = pow(code / 1023.0, 1 / 78.84375), n = e - 0.8359375;
+    return 10000 * pow((n > 0 ? n : 0) / (18.8515625 - 18.6875 * e), 1 / 0.1593017578125);
+}
+static void chroma(uint32_t p, double* x, double* y)
+{
+    const double r = unpq(p & 1023), g = unpq(p >> 10 & 1023), b = unpq(p >> 20 & 1023);
+    const double X = 0.636958 * r + 0.144617 * g + 0.168881 * b, Y = 0.262700 * r + 0.677998 * g + 0.059302 * b, Z = 0.028073 * g + 1.060985 * b;
+    *x = X / (X + Y + Z); *y = Y / (X + Y + Z);
+}
+static HDR_Dials dials = { 1, 203.0f, 1000.0f };
+static void get_dials(HDR_Dials* d) { *d = dials; }
 /* Vulkan's own view of the shared image, so this proves the two share it. */
 static int read_vk(Slot* s, uint32_t* out)
 {
@@ -50,7 +65,8 @@ int main(int argc, char** argv)
     if (!win || !SDL_GL_CreateContext(win)) { fprintf(stderr, "%s\n", SDL_GetError()); return 2; }
     SDL_GL_SetSwapInterval(getenv("NOVSYNC") ? 0 : 1);
     SDL_PumpEvents();
-    if (!hdr_start(win, 1)) return 2;
+    hdr_setup(1, get_dials); hdr_swap(win);
+    if (!H.on) return 2;
     SDL_GL_GetDrawableSize(win, &w, &h);
     g = (float*)malloc(w * h * 4); px = (uint32_t*)malloc(w * h * 4);
     for (k = 0; k < w * h; k++) g[k] = k % w < w / 2 ? 1.0f : 4.0f;       /* right half: four times */
@@ -86,6 +102,34 @@ int main(int argc, char** argv)
             printf("HDRTEST|%s|%-14s|%6.1f nits|want %.0f|got %d %d %d\n", ok ? "ok" : "FAIL", c[k].n, c[k].nits, want, r, gg, b); fails += !ok;
         }
     }
+    /* the colour looks: saturated colours take the panel's own primaries, and a soft one
+       moves only in vivid. A grey never moves. */
+    for (k = 0; k < 4; k++) {
+        static const float col[5][3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 0.5f, 0.5f, 0.5f }, { 0.60f, 0.52f, 0.45f } };
+        static const double srgb[4][2] = { { .640, .330 }, { .300, .600 }, { .150, .060 }, { .3127, .3290 } };
+        static const double oled[4][2] = { { .6797, .3193 }, { .2373, .7227 }, { .1377, .0498 }, { .3127, .3290 } };
+        static const char* name[] = { "off", "accurate", "wide", "vivid" };
+        static double soft[4][2]; int c, bad = 0; double x, y;
+        dials.look = k;
+        for (n = 0; n < 2; n++) {
+            glEnable(GL_SCISSOR_TEST);
+            for (c = 0; c < 5; c++) { glScissor(c * 100, 0, 100, h); glClearColor(col[c][0], col[c][1], col[c][2], 1); glClear(GL_COLOR_BUFFER_BIT); }
+            glDisable(GL_SCISSOR_TEST);
+            hdr_swap(win);
+        }
+        if (!read_vk(&H.slot[(H.cur + SLOTS - 1) % SLOTS], px)) { printf("HDRTEST|FAIL|read back\n"); return 1; }
+        printf("HDRTEST|%-8s|", name[k]);
+        for (c = 0; c < 5; c++) {
+            const double* want = c < 4 ? (k >= 2 ? oled[c] : srgb[c]) : soft[1];
+            chroma(px[h / 2 * w + c * 100 + 50], &x, &y); printf(" %.3f %.3f |", x, y);
+            if (c < 4) bad |= hypot(x - want[0], y - want[1]) > 0.006;
+            else { soft[k][0] = x; soft[k][1] = y;
+                if (k == 2) bad |= hypot(x - want[0], y - want[1]) > 0.004;
+                if (k == 3) bad |= hypot(x - want[0], y - want[1]) < 0.004; }
+        }
+        printf(" %s\n", bad ? "FAIL" : "ok"); fails += bad;
+    }
+    dials.look = 0; if (hdr_headroom() != 0) { hdr_swap(win); } if (hdr_headroom() != 0) { printf("HDRTEST|FAIL|off leaves highlights\n"); fails++; }
     shut(); printf("HDRTEST|%s\n", fails ? "FAIL" : "PASS");
     return fails != 0;
 }

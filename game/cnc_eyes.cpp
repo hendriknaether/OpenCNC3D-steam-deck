@@ -28175,6 +28175,7 @@ static void vis_from_fx(DOPT_Visuals* v)
     if (v->dispmode < 0 || v->dispmode > DOPT_DISP_FULLSCREEN) v->dispmode = DOPT_DISP_BORDERLESS;
     vis_seed_res(v);
     v->vsync = vis_clampi(g_fx.vsync, 0, 2);
+    v->hdr   = hdr_offered() ? 1 + vis_clampi(g_fx.hdr_look, 0, 3) : 0;
     v->fps   = g_fx.show_stats ? 1 : 0;
 }
 
@@ -28374,6 +28375,7 @@ static void opt_apply_visuals(void* user, const DOPT_Visuals* v)
 
     if(mode==FX_MODE_ENHANCED && g_fx.lighting_active>=0)fx_lighting_apply(&g_fx,g_fx.lighting_active);
     g_fx.vsync      = (float)v->vsync;
+    if (v->hdr) g_fx.hdr_look = (float)(v->hdr - 1);
     g_fx.show_stats = v->fps ? 1 : 0;
     vis_push_mode();
     opt_apply_display(v);
@@ -28435,6 +28437,9 @@ static void opt_reset_visuals(void* user, DOPT_Visuals* v, int mode)
     d.res_w                 = g_fx.res_w;
     d.res_h                 = g_fx.res_h;
     d.vsync                 = g_fx.vsync;
+    d.hdr_look              = g_fx.hdr_look;
+    d.hdr_white             = g_fx.hdr_white;
+    d.hdr_peak              = g_fx.hdr_peak;
     d.show_stats            = g_fx.show_stats;
     d.enabled               = g_fx.enabled;
     d.dos_classic           = g_fx.dos_classic;
@@ -49741,6 +49746,12 @@ extern "C" int game_enhanced_menu_enabled(void)
    refresh), and after one it kept whatever that mission had last set. The menu calls this
    once per pass; it asks the driver only when the wanted interval changes, so a change on
    the Settings screen takes effect on the next swap here too. */
+static void hdr_dials(HDR_Dials* d)
+{
+    d->look = (int)(g_fx.hdr_look + 0.5f); d->white = g_fx.hdr_white; d->peak = g_fx.hdr_peak;
+}
+extern "C" void game_hdr_setup(int allowed) { (void)hdr_dials; hdr_setup(allowed, hdr_dials); }
+
 extern "C" void game_menu_vsync(void)
 {
     const int want = g_vsyncCLI ? g_vsyncMode : vsync_from_row();
@@ -50037,6 +50048,9 @@ void game_visuals_default_ra(const char* preset, const char* tdPreset, int class
             g_fx.res_w = window.res_w;
             g_fx.res_h = window.res_h;
             g_fx.vsync = window.vsync;
+            g_fx.hdr_look = window.hdr_look;
+            g_fx.hdr_white = window.hdr_white;
+            g_fx.hdr_peak = window.hdr_peak;
         }
     }
     if (t) {
@@ -55175,7 +55189,7 @@ int main(int argc, char** argv)
     SDL_GLContext ctx = SDL_GL_CreateContext(win);
     if (!ctx) { fprintf(stderr, "SDL_GL_CreateContext: %s\n", SDL_GetError()); return 1; }
     SDL_GL_MakeCurrent(win, ctx);
-    hdr_start(win, 0);     /* here only when OPENCNC3D_HDR=1 asks, to measure it */
+    game_hdr_setup(0);     /* here only when OPENCNC3D_HDR=1 asks, to measure it */
     /* WHAT BACKING THE WINDOW GOT, said once: whether a hidden window on this display is
        given two pixels a point is the display's decision, not this program's. */
     {

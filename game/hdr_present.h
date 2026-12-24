@@ -12,21 +12,31 @@
  *  the sidebar, a dialog or the pointer was drawn over the battlefield, the pixel no longer
  *  matches the snapshot taken before them and the gain is ignored: menus never glow.
  *
- *  On by itself when a Steam Deck's compositor offers HDR10, which it does when HDR is
- *  switched on in the Deck's display settings. OPENCNC3D_HDR=0 keeps it off, =1 asks for it
- *  on another Linux machine. OPENCNC3D_HDR_WHITE (203) and OPENCNC3D_HDR_PEAK (1000) are
- *  the brightness of ordinary white and of the brightest highlight, in nits.
+ *  THE COLOUR LOOKS. An HDR10 picture is described in BT.2020, which holds far more than the
+ *  sRGB the art was made in. Accurate puts sRGB's own colours in it. The other two read the
+ *  same numbers as amounts of the Steam Deck OLED's own red, green and blue, which span half
+ *  as much again: vivid for every pixel, wide only as far as a pixel is saturated, so team
+ *  colours, tiberium and fire gain and ground, skin and greys do not move. White and grey are
+ *  the same in all three.
+ *
+ *  Used when a Steam Deck's compositor offers HDR10, which it does when HDR is switched on in
+ *  the Deck's display settings, and the player's hdr_look is not 0. OPENCNC3D_HDR=0 keeps it
+ *  off whatever the settings say, =1 looks for it on another Linux machine.
  *
  *  If anything is missing or fails the game goes back to the ordinary swap.
  * ==================================================================================== */
 #ifndef OPENCNC3D_HDR_PRESENT_H
 #define OPENCNC3D_HDR_PRESENT_H
+typedef struct { int look; float white, peak; } HDR_Dials;   /* FxState's hdr_* */
 #if defined(__linux__)
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* After the GL context is current. wanted: use HDR where the player has not said. */
-int   hdr_start(SDL_Window* win, int wanted);
+/* allowed: this machine may have such a screen. dials is asked before every swap, so a
+   change shows on the next frame; HDR itself starts at the first swap that wants it. */
+void  hdr_setup(int allowed, void (*dials)(HDR_Dials* d));
+/* Whether there is anything for the player to choose: HDR is on, or has not failed. */
+int   hdr_offered(void);
 /* The brightest highlight as a multiple of white, or 0 with HDR off. */
 float hdr_headroom(void);
 /* This frame's battlefield: the picture before the interface, and its gain. */
@@ -38,7 +48,8 @@ void  hdr_swap(SDL_Window* win);
 }
 #endif
 #else
-#define hdr_start(w, d) (0)
+#define hdr_setup(a, d) ((void)(a))
+#define hdr_offered() (0)
 #define hdr_headroom() (0.0f)
 #define hdr_battlefield(s, g, w, h) ((void)0)
 #endif

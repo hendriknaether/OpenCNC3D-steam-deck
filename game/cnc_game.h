@@ -353,6 +353,8 @@ void game_set_movie_player(int (*play)(void* user, const char* name), void* user
  * first run has no saved config and that is not an error. */
 int game_enhanced_menu_enabled(void);
 void game_visuals_default_enhanced(const char* preset);
+/* Let the picture use an HDR screen (hdr_present.h), as the player's hdr_* settings say. */
+void game_hdr_setup(int allowed);
 /* Red Alert's two modes at boot: its defaults, C&C's choices, then its own saved file. See the
    definition in cnc_eyes.cpp. */
 void game_visuals_default_ra(const char* preset, const char* tdPreset, int classicOnly);

@@ -921,6 +921,7 @@ typedef struct
     int dispmode;
     int vsync;
     int fps;
+    int hdr;                       /* 0 no such screen, else 1 + FxState::hdr_look */
     int nres, residx;
     int resolution_changed; /* one apply only: an explicit resolution pick */
     int drawable_w, drawable_h;    /* current rendered pixels, independent of selection */
@@ -1617,6 +1618,7 @@ void dopt_enh_gameplay_toggle(DOPT_State *st, int which);
 #define DOPT_G_MOUSE_COUNT 3
 void dopt_enh_gameplay_set(DOPT_State *st, int which, int value);
 void dopt_enh_mode(DOPT_State *st, int mode);
+void dopt_enh_hdr(DOPT_State *st);          /* the next HDR look: off, accurate, wide, vivid */
 int dopt_enh_drop_value(const DOPT_State *st, int item);
 int dopt_enh_drop_allowed(DOPT_State *st, int item, int value);
 void dopt_enh_choose(DOPT_State *st, int item, int value);

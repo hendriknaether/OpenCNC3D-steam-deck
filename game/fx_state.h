@@ -110,6 +110,12 @@ struct FxState {
     /* vsync  0 off, 1 on (the default, what always shipped), 2 adaptive where the
               driver has it. --vsync on the command line wins over it. */
     float vsync;
+    /* AN HDR SCREEN, the Steam Deck OLED's above all (hdr_present.h). It does nothing
+       where the screen offers no HDR10.
+         hdr_look   0 off, 1 accurate, 2 wide, 3 vivid: how much of the colour range beyond
+                    sRGB the picture is spread into
+         hdr_white  ordinary white, in nits; hdr_peak, the brightest highlight */
+    float hdr_look, hdr_white, hdr_peak;
 
     /* 0b. SMOOTH ANIMATIONS, and like bilinear it is NOT a post pass and NOT under the
           master switch's chain. It is the sub-tick interpolation: unit movement, mesh
@@ -2781,6 +2787,13 @@ static const FxParam FX_PARAMS[] = {
   "where the highlight rolloff begins. Below it the curve is the identity, so the picture is untouched; above it what used to clip flat at white bends into the headroom instead. At 1.0 nothing rolls off and the chain clips as it always did" },
 { FXP_FLOAT, "bloom_clamp", "bloom ceiling", FXO(bloom_clamp), 1.0f, 64.0f, 0,
   "the brightest a pixel may be when it enters the bloom. Eight bits used to cap this at white for free; a microfacet highlight now reaches the tens, and one of those through four blur passes is a disc across the frame" },
+{ FXP_GROUP, "",  "HDR SCREEN", 0,0,0,0, "" },
+{ FXP_STEP,  "hdr_look", "HDR colour", FXO(hdr_look), 0.0f, 3.0f, 1.0f,
+  "for a screen that offers HDR10, such as the Steam Deck OLED. 0 off. 1 accurate: bright highlights, colours exactly as drawn. 2 wide: strong colours also reach into the panel's wider range, soft ones such as ground and skin stay as drawn. 3 vivid: every colour is spread over the panel's whole range" },
+{ FXP_FLOAT, "hdr_white", "HDR white (nits)", FXO(hdr_white), 100.0f, 400.0f, 0,
+  "how bright ordinary white is, menus included. 203 matches games without HDR. Higher makes the whole picture brighter and leaves less room for highlights" },
+{ FXP_FLOAT, "hdr_peak", "HDR highlights (nits)", FXO(hdr_peak), 400.0f, 1000.0f, 0,
+  "how bright fire, muzzle flashes and headlights may get. The Steam Deck OLED reaches 1000" },
 { FXP_GROUP, "",  "12q  LINEAR LIGHT AND FILM CURVE  (ours)", 0,0,0,0, "" },
 { FXP_BOOL,  "linear_on", "linear light", FXO(linear_on), 0,1,0,
   "light the picture in linear radiance with room above white, and map it to the screen through a film curve at the end: headlight pools, fires and explosions roll off toward white instead of being cut flat, and explosions bloom from their own heat. Off is the eight bit gamma chain this game shipped with, exactly" },
@@ -3127,6 +3140,7 @@ static void fx_defaults(FxState* s)
        real rate and the picture may tear. On and adaptive (on while fast enough, off when
        a frame is late) stay one click away in Options, Advanced. */
     s->vsync = 0.0f;
+    s->hdr_look = 1.0f; s->hdr_white = 203.0f; s->hdr_peak = 1000.0f;
 
     /* ON, deliberately. Note this is a DEFAULT and not a contract with
        the measuring instruments: the smoothing it enables is still gated behind the live

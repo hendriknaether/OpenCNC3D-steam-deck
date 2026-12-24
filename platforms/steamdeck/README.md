@@ -58,18 +58,26 @@ them off):
 
 ## HDR
 
-With HDR switched on in the Deck's display settings the game shows HDR10 in Gaming Mode.
-The interface stays at ordinary white (203 nits); fire, muzzle flashes, headlights and glints
-may reach 1000. `game/hdr_present.h` says how it works.
+With HDR switched on in the Deck's display settings the game shows HDR10 in Gaming Mode. The
+OLED panel can show half as much colour again as sRGB, which the art was made in, and 1000 nits.
+What to do with that is a choice: Settings, Display, "HDR", each press the next one. The row is
+there only on such a screen, and only in the Enhanced menu.
 
-| Launch option | |
+| HDR | |
 |---|---|
-| `OPENCNC3D_HDR=0 %command%` | off |
-| `OPENCNC3D_HDR_WHITE=203` | ordinary white, in nits |
-| `OPENCNC3D_HDR_PEAK=1000` | the brightest highlight, in nits |
+| Off | the picture without HDR |
+| Accurate colour (default) | bright highlights; every colour exactly as drawn |
+| Wide colour | strong colours (teams, tiberium, fire) also use the panel's extra range; ground, skin and greys stay |
+| Vivid colour | every colour spread over the panel's whole range |
 
-The CRT filter turns the highlights off. Checked on a Deck OLED with a test picture
-(`tests/deck/test_hdr.c`); how a battle looks has not been judged yet.
+Two sliders are in the F5 panel under HDR SCREEN: ordinary white (203 nits, the same as games
+without HDR; more is brighter overall) and the highlight limit (1000). In `opencnc3d-fx.cfg`
+they are `hdr_look`, `hdr_white` and `hdr_peak`. The launch option `OPENCNC3D_HDR=0 %command%`
+keeps HDR off whatever the settings say.
+
+The interface never glows. The CRT filter turns the highlights off. `game/hdr_present.h` says
+how it works. Checked on a Deck OLED with test pictures (`tests/deck/test_hdr.c`); how a battle
+looks has not been judged yet.
 
 ## Code
 

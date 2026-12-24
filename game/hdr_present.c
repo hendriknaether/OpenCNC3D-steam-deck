@@ -14,7 +14,8 @@
 #endif
 
 #ifndef HDR_BUILD
-int   hdr_start(SDL_Window* win, int wanted) { (void)win; (void)wanted; return 0; }
+void  hdr_setup(int allowed, void (*dials)(HDR_Dials*)) { (void)allowed; (void)dials; }
+int   hdr_offered(void) { return 0; }
 float hdr_headroom(void) { return 0.0f; }
 void  hdr_battlefield(unsigned s, unsigned g, int w, int h) { (void)s; (void)g; (void)w; (void)h; }
 void  hdr_swap(SDL_Window* win) { SDL_GL_SwapWindow(win); }
@@ -97,17 +98,24 @@ static struct {
     VkCommandPool pool;
     Slot slot[SLOTS]; int cur;
     GLuint prog, frameTex;
-    GLint uField, uWhite, uDither;
+    GLint uField, uWhite, uDither, uLook;
+    int look;
     GLuint snap, gain; int fw, fh;
 } H;
+static void (*ask)(HDR_Dials*);
+static int allowed, failed;
 
 static int say(const char* what) { fprintf(stderr, "HDR|off|%s\n", what); return 0; }
 
-static float env_num(const char* name, float def, float lo, float hi)
+static float within(float f, float lo, float hi) { return f < lo ? lo : f > hi ? hi : f; }
+
+static void read_dials(void)
 {
-    const char* v = getenv(name);
-    float f = v && *v ? (float)atof(v) : def;
-    return f < lo ? lo : f > hi ? hi : f;
+    HDR_Dials d; d.look = 1; d.white = 203.0f; d.peak = 1000.0f;
+    if (ask) ask(&d);
+    H.look = d.look < 0 ? 0 : d.look > 3 ? 3 : d.look;
+    H.white = within(d.white, 80.0f, 500.0f);
+    H.peak = within(d.peak, H.white, 4000.0f);
 }
 
 static const char* VS =
@@ -118,7 +126,7 @@ static const char* FS =
     "#version 120\n"
     "varying vec2 uv;\n"
     "uniform sampler2D uFrame, uSnap, uGain;\n"
-    "uniform int uField, uDither;\n"
+    "uniform int uField, uDither, uLook;\n"
     "uniform float uWhite;\n"
     "void main() {\n"
     "    vec3 c = texture2D(uFrame, uv).rgb;\n"
@@ -128,9 +136,15 @@ static const char* FS =
     "        float same = 1.0 - smoothstep(1.0 / 255.0, 6.0 / 255.0, max(d.r, max(d.g, d.b)));\n"
     "        l *= mix(1.0, max(texture2D(uGain, uv).r, 1.0), same);\n"
     "    }\n"
-    /* BT.709 light to BT.2020 primaries, then the ST 2084 (PQ) code for its nits. */
-    "    l = mat3(0.627404, 0.069097, 0.016391, 0.329283, 0.919540, 0.088013,\n"
-    "             0.043313, 0.011362, 0.895595) * l;\n"
+    /* To BT.2020 primaries, from BT.709's or from the Deck OLED panel's (its EDID: red
+       0.680 0.319, green 0.237 0.723, blue 0.138 0.050), then the ST 2084 (PQ) code. */
+    "    vec3 exact = mat3(0.627404, 0.069097, 0.016391, 0.329283, 0.919540, 0.088013,\n"
+    "                      0.043313, 0.011362, 0.895595) * l;\n"
+    "    if (uLook >= 2) {\n"
+    "        float hi = max(l.r, max(l.g, l.b)), sat = hi > 0.0 ? 1.0 - min(l.r, min(l.g, l.b)) / hi : 0.0;\n"
+    "        l = mix(exact, mat3(0.852071, 0.050990, -0.000586, 0.131362, 0.947057, 0.010270,\n"
+    "                            0.016567, 0.001953, 0.990316) * l, uLook == 3 ? 1.0 : smoothstep(0.5, 1.0, sat));\n"
+    "    } else l = exact;\n"
     "    vec3 y = pow(clamp(l * uWhite / 10000.0, 0.0, 1.0), vec3(0.1593017578125));\n"
     "    vec3 p = pow((0.8359375 + 18.8515625 * y) / (1.0 + 18.6875 * y), vec3(78.84375));\n"
     "    if (uDither == 1) {\n"
@@ -417,29 +431,36 @@ static void shut(void)
     memset(&H, 0, sizeof H);
 }
 
-int hdr_start(SDL_Window* win, int wanted)
+void hdr_setup(int may, void (*dials)(HDR_Dials*))
 {
-    const char* v = getenv("OPENCNC3D_HDR"); int w = 0, h = 0;
-    if (v && *v) wanted = *v != '0';
-    if (!wanted || H.on) return H.on;
-    H.white = env_num("OPENCNC3D_HDR_WHITE", 203.0f, 80.0f, 500.0f);
-    H.peak = env_num("OPENCNC3D_HDR_PEAK", 1000.0f, H.white, 4000.0f);
+    const char* v = getenv("OPENCNC3D_HDR");
+    allowed = v && *v ? *v != '0' : may;
+    ask = dials;
+}
+
+int hdr_offered(void) { return allowed && !failed; }
+
+static int start(SDL_Window* win)
+{
+    int w = 0, h = 0;
     SDL_GL_GetDrawableSize(win, &w, &h);
     if (load() && pick_device() && open_device(win)) {
         if (!(H.prog = program())) say("shader");
         else {
             H.uField = gGetUniformLocation(H.prog, "uField"); H.uWhite = gGetUniformLocation(H.prog, "uWhite");
-            H.uDither = gGetUniformLocation(H.prog, "uDither");
+            H.uDither = gGetUniformLocation(H.prog, "uDither"); H.uLook = gGetUniformLocation(H.prog, "uLook");
             glGenTextures(1, &H.frameTex);
             H.on = open_chain(w, h, SDL_GL_GetSwapInterval());
         }
     }
-    if (!H.on) { shut(); return 0; }
+    if (!H.on) { shut(); failed = 1; return 0; }
     fprintf(stderr, "HDR|on|%dx%d|white=%.0f|peak=%.0f nits\n", w, h, H.white, H.peak);
     return 1;
 }
 
-float hdr_headroom(void) { return H.on ? H.peak / H.white : 0.0f; }
+/* Switched off while running, the swapchain stays and shows the ordinary picture in it: the
+   same thing to look at, without handing the window back and forth. */
+float hdr_headroom(void) { return H.on && H.look ? H.peak / H.white : 0.0f; }
 
 void hdr_battlefield(unsigned s, unsigned g, int w, int h) { H.snap = s; H.gain = g; H.fw = w; H.fh = h; }
 
@@ -447,7 +468,7 @@ void hdr_battlefield(unsigned s, unsigned g, int w, int h) { H.snap = s; H.gain 
    because Vulkan's first row is the top one. */
 static void compose(Slot* s)
 {
-    const int field = H.snap && H.gain && H.fw == H.w && H.fh == H.h; int k;
+    const int field = H.look && H.snap && H.gain && H.fw == H.w && H.fh == H.h; int k;
     GLuint tex[3]; tex[0] = H.frameTex; tex[1] = H.snap; tex[2] = H.gain;
     glPushAttrib(GL_ALL_ATTRIB_BITS);
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, H.frameTex);
@@ -461,7 +482,7 @@ static void compose(Slot* s)
     gUniform1i(gGetUniformLocation(H.prog, "uFrame"), 0);
     gUniform1i(gGetUniformLocation(H.prog, "uSnap"), 1);
     gUniform1i(gGetUniformLocation(H.prog, "uGain"), 2);
-    gUniform1i(H.uField, field); gUniform1f(H.uWhite, H.white); gUniform1i(H.uDither, 1);
+    gUniform1i(H.uField, field); gUniform1f(H.uWhite, H.white); gUniform1i(H.uDither, 1); gUniform1i(H.uLook, H.look);
     for (k = 1; k < 3 && field; k++) { glActiveTexture(GL_TEXTURE0 + k); glBindTexture(GL_TEXTURE_2D, tex[k]); }
     glBegin(GL_TRIANGLE_STRIP);
     glTexCoord2f(0, 1); glVertex2f(-1, -1); glTexCoord2f(1, 1); glVertex2f(1, -1);
@@ -533,6 +554,10 @@ static int show(void)
 void hdr_swap(SDL_Window* win)
 {
     int w = 0, h = 0, interval, r = 1;
+    if (allowed && !failed) {
+        read_dials();
+        if (!H.on && H.look && !(SDL_GetWindowFlags(win) & SDL_WINDOW_HIDDEN)) start(win);
+    }
     if (!H.on) { SDL_GL_SwapWindow(win); return; }
     SDL_GL_GetDrawableSize(win, &w, &h); interval = SDL_GL_GetSwapInterval();
     if (w < 1 || h < 1) return;
@@ -540,7 +565,7 @@ void hdr_swap(SDL_Window* win)
     if (r == 1) r = show();
     if (r == 0) r = open_chain(w, h, interval) ? 1 : -1;     /* this one frame is not shown */
     H.snap = H.gain = 0;
-    if (r < 0) { say("the HDR swapchain was lost"); shut(); SDL_GL_SwapWindow(win); }
+    if (r < 0) { say("the HDR swapchain was lost"); shut(); failed = 1; SDL_GL_SwapWindow(win); }
 }
 #endif /* HDR_BUILD */
 #endif /* __linux__ */

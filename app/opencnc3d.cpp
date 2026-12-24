@@ -4558,7 +4558,7 @@ int main(int argc, char** argv)
     SDL_GL_MakeCurrent(win, ctx);
     fprintf(stderr, "GL_VERSION  = %s\nGL_RENDERER = %s\n",
             glGetString(GL_VERSION), glGetString(GL_RENDERER));
-    if (!shell_automated() && !fs_background_only()) hdr_start(win, deck_running());
+    if (!shell_automated() && !fs_background_only()) game_hdr_setup(deck_running());
 
     /* THE GAME STARTS ENHANCED. Not the library and not the gates: see the note over
        game_visuals_default_enhanced in cnc_game.h. --classic opts out, and the Visuals

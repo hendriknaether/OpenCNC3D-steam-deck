@@ -48,7 +48,7 @@ enum {BUTTON, CHECK, RANGE, FIELD, ROW, COLOUR, PLATE, ICON};
 enum {OPT=1,MAIN,OPS,LOBBY,BROWSER,DATABASE,CHOICE,SIDE,DEBRIEF,IMPORTMAP};
 enum {TAB=1,RESET,BACK,RANGESET,DROP,DROPCHOICE,MODE,DISP,OPSTOP,OPSFILTER,
  MAPROW,SEATDONE,SEND,MPSETUP,MPHANDLE,OPTROW,SKRANGE,OPTITEM,SKITEM,SKRANDOM,SKCOUNTRY,RARANGE,RACHECK,
- SETRANGE,GPCHECK,LANGDROP,LANGPICK,LANGGO,LANGCANCEL,LANGCLOSE,SKMODE,KEYCAP,KEYDRAG,GPSCHEME};
+ SETRANGE,GPCHECK,LANGDROP,LANGPICK,LANGGO,LANGCANCEL,LANGCLOSE,SKMODE,KEYCAP,KEYDRAG,GPSCHEME,HDRLOOK};
 struct View {
  int kind=0,w=0,h=0,scale=1,x=0,y=0,fbw=0,fbh=0,mousex=-1000,mousey=-1000;
  int held=-1,drag=-1,section=0,sksection=0,opsfilter=-1,opstop=0,drop=-1;
@@ -832,6 +832,9 @@ void visuals(DOPT_State *st){
   for(int i=0;i<3;i++){Seat &q=add(-1,modes[i],534+i*144,208,140);q.action=MODE;q.arg=i;q.active=st->vis.mode==i;q.disabled=i==1&&st->n64_unavailable;}
   text(std::string(modes[st->vis.mode])+" presentation",536,278,MUTED);
   optcheck(st,DOPT_VE_GAMMA,536,406);
+  /* Only where the screen offers HDR (hdr_present.h). Each press takes the next look. */
+  if(st->vis.hdr){static const char *looks[]={"HDR: Off","HDR: Accurate colour","HDR: Wide colour","HDR: Vivid colour"};
+   Seat &q=add(EM_HDR_SEAT,looks[(st->vis.hdr-1)&3],536,298,424,36,CHECK);q.action=HDRLOOK;q.value=st->vis.hdr>1;}
  }else if(v.section==1){
   well("SURFACES",38,160,460,358-shrink);well("OBJECTS",518,160,460,358-shrink);
   optdrop(st,DOPT_VE_TEXSET,56,244);optcheck(st,DOPT_VE_WATER,56,v.compact?300:314);optcheck(st,DOPT_VE_BILINEAR,56,v.compact?344:366);
@@ -1010,6 +1013,7 @@ extern "C" int em_opt_release(DOPT_State *st,int x,int y){
  case LANGGO:if(langhooks)langhooks->download(q.arg);v.langStarted=true;return 0;
  case LANGCANCEL:if(langhooks)langhooks->cancel();return 0;
  case LANGCLOSE:v.langBox=-1;v.langStarted=false;return 0;
+ case HDRLOOK:dopt_enh_hdr(st);return 0;
  case OPTITEM:if(st->page==DOPT_PAGE_OPTIONS&&q.item==DOPT_EXIT){dopt_enh_confirm_exit(st);return 0;}
   if(saves_blocked(st,q.item)){st->selected=q.item;dopt_open_page_notice(st,"NOTICE",em_route_notice(EM_ROUTE_SAVES));return 0;}
   return dopt_enh_action(st,q.item);

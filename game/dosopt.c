@@ -1919,6 +1919,13 @@ static void dopt_vis_apply(DOPT_State *st)
     st->vis.resolution_changed = 0;
 }
 
+void dopt_enh_hdr(DOPT_State *st)
+{
+    if (!st->vis.hdr) return;
+    st->vis.hdr = st->vis.hdr % 4 + 1;
+    dopt_vis_apply(st);
+}
+
 static int dopt_activate(DOPT_State *st, int item)
 {
     /* THE RESTATE BOX'S ANSWERS. Video closes everything and plays (goptions.cpp:375-390
