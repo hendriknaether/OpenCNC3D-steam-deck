@@ -2299,6 +2299,9 @@ static const char* FX_FS_BLUR =
    N64's video interface, so putting the gamma after the sidebar would apply a console
    correction to PC pixels. It stops at the edge of the tactical view, which is exactly
    where the cartridge's own picture stops. */
+static FxRT g_fxHdrGain, g_fxHdrSnap;   /* for an HDR screen: hdr_present.h */
+static int g_fxHdrReady;
+static int g_fxDither = 0;    /* spread the last rounding to eight bits (deck_mod.h) */
 static const char* FX_FS_RESOLVE =
     "#version 120\n"
     "varying vec2 uv;\n"
@@ -2315,6 +2318,8 @@ static const char* FX_FS_RESOLVE =
     "uniform float uExposure, uContrast, uSaturation, uTemperature, uTint, uLift, uGain;\n"
     "uniform int   uGammaOn;\n"
     "uniform float uGamma;\n"
+    "uniform int   uDither;\n"
+    "uniform float uHdrPeak;\n"
     "uniform int   uToneOn;\n"
     "uniform float uToneKnee;\n"
     /* ---- LINEAR LIGHT: THE FILM CURVE --------------------------------------------------
@@ -2480,6 +2485,16 @@ static const char* FX_FS_RESOLVE =
        Its job is to be the last thing between the pipeline and a display that stops at
        white. So it goes where the clamp is, and the clamp becomes the thing that only
        catches what is still out of range afterwards. */
+    /* HDR SCREEN (hdr_present.h): a second run of this pass writes the GAIN, how far the
+       brightest channel rises above what the shoulder below leaves of it. The same shoulder
+       with its ceiling at uHdrPeak whites, so it is 1 up to tone_start and grows from there. */
+    "    if (uHdrPeak > 1.0) {\n"
+    "        float hp = pow(max(max(c.r, max(c.g, c.b)), 0.0), 2.2), hd = uHdrPeak - uToneStart;\n"
+    "        float hg = hp < uToneStart ? 1.0 : (uHdrPeak - hd * hd / (hp + hd - uToneStart)) / fx_shoulder(hp);\n"
+    "        if (uGammaOn == 1) hg = pow(hg, uGamma);\n"
+    "        gl_FragColor = vec4(vec3(hg), 1.0);\n"
+    "        return;\n"
+    "    }\n"
     "    if (uLinOn == 1 && uToneCurve == 1)\n"
     "        c = pow(max(fx_neutral(pow(max(c, vec3(0.0)), vec3(2.2)), uNeutralToe, uToneHue), vec3(0.0)), vec3(1.0 / 2.2));\n"
     "    else if (uLinOn == 1 && uToneCurve == 2)\n"
@@ -2495,6 +2510,14 @@ static const char* FX_FS_RESOLVE =
     "        float grain=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-0.5;\n"
     "        c += grain*(uFogNoise/255.0)*4.0*fog*(1.0-fog);\n"
     "        c = max(c,vec3(0.0));\n"
+    "    }\n"
+    /* Triangular noise two steps wide, the least that hides every step, from two draws of
+       interleaved gradient noise. Fixed to the pixel, so a still picture stays still.
+       Black stays black: an OLED pixel that is off should stay off. */
+    "    if (uDither == 1) {\n"
+    "        float a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n"
+    "        float b = fract(52.9829189 * fract(dot(gl_FragCoord.yx + 31.7, vec2(0.06711056, 0.00583715))));\n"
+    "        c += (a - b) / 255.0 * step(vec3(1.0 / 255.0), c);\n"
     "    }\n"
     "    gl_FragColor = vec4(c, 1.0);\n"
     "}\n";
@@ -5602,6 +5625,7 @@ static void fx_world_end(void)
     fx_set1f(g_fxPResolve, "uGain", g_fx.gain);
     fx_set1i(g_fxPResolve, "uGammaOn", g_fx.gamma_on ? 1 : 0);
     fx_set1f(g_fxPResolve, "uGamma", g_fx.gamma);
+    fx_set1i(g_fxPResolve, "uDither", g_fxDither);
     fx_set1i(g_fxPResolve,"uFogMask",2);
     fx_set1f(g_fxPResolve,"uFogFinal",g_fxFogReady?g_fx.fow_final:0.0f);
     fx_set1f(g_fxPResolve,"uFogNoise",g_fxFogReady?g_fx.fow_noise:0.0f);
@@ -5617,8 +5641,17 @@ static void fx_world_end(void)
         glActiveTexture(GL_TEXTURE0);
     }
     glBindTexture(GL_TEXTURE_2D, litSrc->tex);
+    fx_set1f(g_fxPResolve, "uHdrPeak", 0.0f);
     fx_rt_bind(&g_fxNativeA);
     fx_fullscreen_quad();
+    g_fxHdrReady = hdr_headroom() > 1.0f && g_fxLinLive && !g_fx.crt_on
+        && fx_rt_init(&g_fxHdrGain, g_fxW, g_fxH, FX_RT_COLOUR | FX_RT_FLOAT, GL_LINEAR);
+    if (g_fxHdrReady) {
+        glBindTexture(GL_TEXTURE_2D, litSrc->tex);
+        fx_set1f(g_fxPResolve, "uHdrPeak", hdr_headroom());
+        fx_rt_bind(&g_fxHdrGain);
+        fx_fullscreen_quad();
+    }
     fx_glUseProgram(0);
     if(g_fxFogReady) {
         glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,0);
@@ -5668,6 +5701,13 @@ static void fx_world_end(void)
        target. Restoring the depth test and the viewport is not optional: the HUD is
        drawn by code that expects the state draw_frame left, not the state a
        fullscreen quad left. */
+    if (g_fxHdrReady && fx_rt_init(&g_fxHdrSnap, g_fxW, g_fxH, FX_RT_COLOUR, GL_NEAREST)) {
+        fx_rt_bind(&g_fxNativeA);
+        glBindTexture(GL_TEXTURE_2D, g_fxHdrSnap.tex);
+        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, g_fxW, g_fxH);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        hdr_battlefield(g_fxHdrSnap.tex, g_fxHdrGain.tex, g_fxW, g_fxH);
+    }
     fx_rt_bind(g_fxHudRT ? &g_fxNativeB : &g_fxNativeA);
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);

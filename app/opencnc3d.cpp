@@ -3806,11 +3806,14 @@ static void shell_select_ra(DMS_Config& mcfg, const char*& intro_file)
     em_set_route_ready(EM_ROUTE_NETWORK, 1);
 }
 #include "gpu_prime.h"
+#include "deck_mod.h"
+#include "hdr_present.h"
 
 int main(int argc, char** argv)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
     opencnc3d_prefer_discrete_gpu();
+    deck_prepare();
     std::set_terminate(opencnc3d_terminate_handler);
     /* --langget CODE: fetch a language pack (game/lang_mod.h) into this install and exit,
        printing its progress; no window. The way to test a pack without the Settings box. */
@@ -4494,7 +4497,8 @@ int main(int argc, char** argv)
         if (shared) { fclose(shared); display_cfg = "opencnc3d-fx.cfg"; displayShared = 1; }
     }
     const int havePreset = game_display_wanted(display_cfg, &dispMode, &dispW, &dispH);
-    if (!havePreset && !fs_start_fullscreen) dispMode = FS_MODE_WINDOWED;
+    /* A Deck in Gaming Mode has no desktop to be a window on: it fills all 800 lines. */
+    if (!havePreset && !fs_start_fullscreen && !deck_running()) dispMode = FS_MODE_WINDOWED;
     /* A WINDOWED SIZE IS RESOLVED AND CLAMPED BEFORE THE WINDOW IS BORN, on display 0,
        which is where a centred window is born. A preset's 0x0 under WINDOWED is the
        Resolution list's Desktop entry and means the desktop's usable room; a saved size
@@ -4554,6 +4558,7 @@ int main(int argc, char** argv)
     SDL_GL_MakeCurrent(win, ctx);
     fprintf(stderr, "GL_VERSION  = %s\nGL_RENDERER = %s\n",
             glGetString(GL_VERSION), glGetString(GL_RENDERER));
+    if (!shell_automated() && !fs_background_only()) hdr_start(win, deck_running());
 
     /* THE GAME STARTS ENHANCED. Not the library and not the gates: see the note over
        game_visuals_default_enhanced in cnc_game.h. --classic opts out, and the Visuals

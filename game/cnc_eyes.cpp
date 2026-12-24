@@ -160,7 +160,9 @@ static void cnc_screen_viewport(int w, int h)
 #include "remaster_tex.h" /* and reading its terrain art, at runtime, never shipped */
 #include "remaster_inf.h" /* and its infantry sprites, on the same footing */
 #include "dosinf_dotable.h" /* the engine's own (Frame, Count, Jump) per action */
+#include "hdr_present.h" /* fx_post.h asks it for the headroom */
 #include "fx_post.h"
+#include "deck_mod.h"
 static int g_gunGraphicsBeforeMatch = -1;
 #include "fx_panel.h"
 #include "fullscreen.h"
@@ -49764,8 +49766,19 @@ void game_use_red_alert_dials(void)
     fx_red_alert_dials(1);
 }
 
+static void deck_first_run(FxState* s)
+{
+    if (!deck_running()) return;
+    s->vsync = 1.0f;
+    s->shadow_res = 2048.0f;
+    s->shadow_soft *= 0.5f;        /* counted in the map's own texels: the same edge */
+    s->gtao_slices = 2.0f;
+    fprintf(stderr, "DECK|first run settings\n");
+}
+
 void game_visuals_default_enhanced(const char* preset)
 {
+    g_fxDither = deck_running();
     /* A PRESET NAMED ON THE COMMAND LINE WINS. --gfx FILE is an explicit instruction and
        the working folder's opencnc3d-fx.cfg is a remembered convenience; the explicit one
        must not be overwritten by the remembered one. Only the chain's master switch is
@@ -49794,6 +49807,7 @@ void game_visuals_default_enhanced(const char* preset)
     } else {
         fprintf(stderr, "FX|no preset at %s; enhanced with the shipped defaults\n",
                 preset ? preset : "(none)");
+        deck_first_run(&g_fx);
     }
     fprintf(stderr, "FX|graphics mode|%s\n", FX_MODE_NAME[fx_mode_of(&g_fx)]);
     /* THE MODE THE PLAYER LAST CHOSE, PUT ON SCREEN: the art, the sidebar and its scale,
@@ -49958,6 +49972,7 @@ static void vis_shared_hidpi_follow(const FxState* s, const char* path)
    file the next start reads. */
 void game_visuals_default_ra(const char* preset, const char* tdPreset, int classicOnly)
 {
+    g_fxDither = deck_running();
     if (g_fxPresetNamed) {
         if (fx_mode_of(&g_fx) == FX_MODE_N64) { g_fx.dos_classic = 1; g_fx.enabled = 0; }
         vis_push_mode();
@@ -50012,6 +50027,7 @@ void game_visuals_default_ra(const char* preset, const char* tdPreset, int class
         fprintf(stderr, "RA3D|visuals|%d of %s's values moved off C&C's defaults carried\n",
                 carried, tdPreset);
     }
+    if (!haveRa && !t) deck_first_run(&g_fx);
     if (haveRa) {
         const FxState window = g_fx;
         fx_load(&g_fx, preset);
@@ -54818,6 +54834,7 @@ void game_shutdown(void)
 int main(int argc, char** argv)
 {
     opencnc3d_prefer_discrete_gpu();
+    deck_prepare();
     GameOpts o;
     memset(&o, 0, sizeof(o));
     const int prc = game_parse_args(argc, argv, &o);
@@ -55158,6 +55175,7 @@ int main(int argc, char** argv)
     SDL_GLContext ctx = SDL_GL_CreateContext(win);
     if (!ctx) { fprintf(stderr, "SDL_GL_CreateContext: %s\n", SDL_GetError()); return 1; }
     SDL_GL_MakeCurrent(win, ctx);
+    hdr_start(win, 0);     /* here only when OPENCNC3D_HDR=1 asks, to measure it */
     /* WHAT BACKING THE WINDOW GOT, said once: whether a hidden window on this display is
        given two pixels a point is the display's decision, not this program's. */
     {

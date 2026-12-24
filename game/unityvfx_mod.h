@@ -1529,6 +1529,7 @@ static const char* UVFX_FS_COMPOSITE =
     "uniform int uTaps;\n"
     "uniform int uBloomOn;\n"
     "uniform int uBlackBg;\n"
+    "uniform float uHdrPeak;\n"
     FX_OBJECT_GRADE_GLSL
     "vec3 dec(vec3 c) { c = clamp(c, 0.0, 1.0);\n"
     "    return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }\n"
@@ -1587,13 +1588,24 @@ static const char* UVFX_FS_COMPOSITE =
     "    vec3 bl = uBloomOn == 1 ? texture2D(uBloom, uv).rgb : vec3(0.0);\n"
     "    vec3 bg = uBlackBg == 1 ? vec3(0.0) : texture2D(uTex, uv).rgb;\n"
     "    if (L.a >= 1.0 && max(L.r, max(L.g, L.b)) <= 0.0 && max(bl.r, max(bl.g, bl.b)) <= 1e-5 && D.g <= 0.0) {\n"
-    "        gl_FragColor = vec4(bg, 1.0); return; }\n"
+    "        gl_FragColor = vec4(bg, uHdrPeak > 1.0 ? 0.0 : 1.0); return; }\n"
     "    vec3 lin = dec(bg);\n"
     "    if (D.g > 0.0) {\n"
     "        vec3 off = uBlackBg == 1 ? vec3(0.0) : dec(texture2D(uTex, uv + vec2(D.r / D.g)).rgb);\n"
     "        lin = mix(lin, off, clamp(D.g, 0.0, 1.0));\n"
     "    }\n"
     "    vec3 effect = aces(max(L.rgb, 0.0) + bl);\n"
+    /* HDR SCREEN (hdr_present.h): the gain, blended over the battlefield's by how much of
+       the pixel is the effect's. ACES has whitened a fire long before its real radiance
+       runs out, so the gain starts where the curve is nearly at its ceiling. */
+    "    if (uHdrPeak > 1.0) {\n"
+    "        vec3 r3 = max(L.rgb, 0.0) + bl;\n"
+    "        float r = max(r3.r, max(r3.g, r3.b)), e = max(effect.r, max(effect.g, effect.b));\n"
+    "        float g = 1.0 + (uHdrPeak - 1.0) * (1.0 - exp(-max(r - 1.0, 0.0) / uHdrPeak)) * smoothstep(0.6, 0.95, e);\n"
+    "        float under = max(lin.r, max(lin.g, lin.b)) * clamp(L.a, 0.0, 1.0);\n"
+    "        gl_FragColor = vec4(vec3(g), e / max(e + under, 1e-4));\n"
+    "        return;\n"
+    "    }\n"
     /* Grade only the effect's complete radiance signal, including additive glow.
        Its independent transmittance stays untouched, with no coverage threshold. */
     "    if (uObjectGrade1.w > 0.5) effect=objectDecode(objectGrade(objectEncode(effect)));\n"
@@ -3496,8 +3508,20 @@ static void uvfx_after_resolve_run(void)
             glEnable(GL_TEXTURE_2D);
             glBindTexture(GL_TEXTURE_2D, tx[u]);
         }
+        fx_set1f(g_uvPComp, "uHdrPeak", 0.0f);
         fx_rt_bind(&g_uvOut); glViewport(0, 0, g_fxW, g_fxH);
         fx_fullscreen_quad();
+        if (g_fxHdrReady) {
+            const GLboolean blended = glIsEnabled(GL_BLEND);
+            fx_set1f(g_uvPComp, "uHdrPeak", hdr_headroom());
+            fx_rt_bind(&g_fxHdrGain); glViewport(0, 0, g_fxW, g_fxH);
+            glPushAttrib(GL_COLOR_BUFFER_BIT);
+            glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            fx_fullscreen_quad();
+            glPopAttrib();
+            if (!blended) glDisable(GL_BLEND);
+            fx_rt_bind(&g_uvOut); glViewport(0, 0, g_fxW, g_fxH);
+        }
         fx_glUseProgram(0);
         for (int u = 3; u >= 1; u--) {
             glActiveTexture(GL_TEXTURE0 + u); glBindTexture(GL_TEXTURE_2D, 0); glDisable(GL_TEXTURE_2D);

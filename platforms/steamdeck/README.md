@@ -34,7 +34,44 @@ game's controller settings, Templates. A Steam update may remove it; copy it aga
 
 The layout has not been tried on a Deck yet.
 
+## The native Deck build
+
+SteamOS is Linux, so the game runs there without Proton. On a Mac or a Linux machine:
+
+```
+brew install zig cmake ninja          # on a Mac
+tools/linux/build-deck.sh             # -> build/deck/
+```
+
+Copy `opencnc3d`, `opencnc3d-launcher`, `TiberianDawn.so` and `RedAlert.so` to one folder on
+the Deck. The launcher installs the game data.
+
+On a Deck the game does these things by itself (`game/deck_mod.h`; `OPENCNC3D_DECK=0` turns
+them off):
+
+- asks the driver for a thread of its own (`mesa_glthread`), because this renderer waits
+  mostly on the processor. What it gains in a mission has not been measured yet;
+- on the first run: full screen at 1280x800, vertical sync on, a 2048 shadow map and two
+  occlusion slices. A settings file replaces all of that;
+- dithers the finished picture, so dark gradients show no steps on the OLED panel, and
+  leaves black pixels off.
+
+## HDR
+
+With HDR switched on in the Deck's display settings the game shows HDR10 in Gaming Mode.
+The interface stays at ordinary white (203 nits); fire, muzzle flashes, headlights and glints
+may reach 1000. `game/hdr_present.h` says how it works.
+
+| Launch option | |
+|---|---|
+| `OPENCNC3D_HDR=0 %command%` | off |
+| `OPENCNC3D_HDR_WHITE=203` | ordinary white, in nits |
+| `OPENCNC3D_HDR_PEAK=1000` | the brightest highlight, in nits |
+
+The CRT filter turns the highlights off. Checked on a Deck OLED with a test picture
+(`tests/deck/test_hdr.c`); how a battle looks has not been judged yet.
+
 ## Code
 
 `game/pad_core.h` holds the rules, `game/pad_input.c` the SDL side, `game/pad_mod.h` the
-mission side. Tests: `sh tests/pad/run.sh`.
+mission side. Tests: `sh tests/pad/run.sh`. The Deck: `sh tests/deck/run.sh`.

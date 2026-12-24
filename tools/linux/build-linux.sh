@@ -25,19 +25,24 @@ if [ -z "$OPENCNC3D_SKIP_VERSION_HEADER" ] || [ ! -f "$ROOT/game/opencnc3d_build
     sh "$ROOT/tools/version.sh" --header "$ROOT/game/opencnc3d_build.h"
 fi
 
-OUT="$ROOT/build/linux"
+OUT="${OPENCNC3D_LINUX_OUT:-$ROOT/build/linux}"
 DO_BRAIN=1
 [ "$1" = "--no-brain" ] && DO_BRAIN=0
 
-command -v gcc >/dev/null 2>&1 || { echo "gcc is not installed" >&2; exit 1; }
-command -v g++ >/dev/null 2>&1 || { echo "g++ is not installed" >&2; exit 1; }
+# Another compiler, a CPU to build for and flags for the brains come in from the
+# environment; tools/linux/build-deck.sh uses all of them.
+CC="${CC:-gcc}"
+CXX="${CXX:-g++}"
+BRAIN_CXXFLAGS="${BRAIN_CXXFLAGS--flifetime-dse=1}"
+command -v "$CC" >/dev/null 2>&1 || { echo "$CC is not installed" >&2; exit 1; }
+command -v "$CXX" >/dev/null 2>&1 || { echo "$CXX is not installed" >&2; exit 1; }
 command -v cmake >/dev/null 2>&1 || { echo "cmake is not installed" >&2; exit 1; }
 command -v sdl2-config >/dev/null 2>&1 || { echo "sdl2-config is not installed (libsdl2-dev)" >&2; exit 1; }
-echo '#include <GL/gl.h>' | gcc -E - >/dev/null 2>&1 \
+echo '#include <GL/gl.h>' | $CC $OPENCNC3D_LINUX_INC -x c -E - >/dev/null 2>&1 \
     || { echo "OpenGL headers are missing (libgl1-mesa-dev)" >&2; exit 1; }
-echo '#include <zlib.h>' | gcc -E - >/dev/null 2>&1 \
+echo '#include <zlib.h>' | $CC $OPENCNC3D_LINUX_INC -x c -E - >/dev/null 2>&1 \
     || { echo "zlib headers are missing (zlib1g-dev)" >&2; exit 1; }
-echo '#include <curl/curl.h>' | gcc -E - >/dev/null 2>&1 \
+echo '#include <curl/curl.h>' | $CC $OPENCNC3D_LINUX_INC -x c -E - >/dev/null 2>&1 \
     || { echo "libcurl headers are missing (libcurl4-openssl-dev)" >&2; exit 1; }
 
 . tools/win/sources.sh
@@ -48,8 +53,6 @@ for c in brain/vanilla/tiberiandawn; do
 done
 [ -n "$HDR" ] || { echo "cannot find dllinterface.h under brain/vanilla" >&2; exit 1; }
 
-CC=gcc
-CXX=g++
 OBJ="$OUT/obj"
 mkdir -p "$OBJ"
 
@@ -57,9 +60,12 @@ mkdir -p "$OBJ"
 # It has to come first. game/ is next for the same reason as the other builds:
 # game/dosbar.c is the copy the menu is compiled against.
 INC="-I$ROOT/compat/linux -I$ROOT/game -I$ROOT/menu -I$ROOT/video -I$ROOT/audio \
-     $(sdl2-config --cflags)"
-CDEFS="-DGL_SILENCE_DEPRECATION"
+     $(sdl2-config --cflags) $OPENCNC3D_LINUX_INC"
+CDEFS="-DGL_SILENCE_DEPRECATION $OPENCNC3D_LINUX_CPU"
 [ -n "$OPENCNC3D_COOKED" ] && CDEFS="$CDEFS -DOPENCNC3D_COOKED=1"
+# Every swap in the game goes through game/hdr_present.c, which is the ordinary swap
+# unless an HDR screen is in use.
+CDEFS="$CDEFS -DSDL_GL_SwapWindow=hdr_swap"
 PATHMAP="-ffile-prefix-map=$ROOT=."
 CDEFS="$CDEFS $PATHMAP"
 
@@ -78,7 +84,7 @@ compile_c() {
 echo "== C sources"
 AUDIO_C89=$(echo $WIN_AUDIO_C | tr ' ' '\n' | grep -v audio_sdl.c | tr '\n' ' ')
 compile_c c89   $WIN_GAME_C $AUDIO_C89
-compile_c gnu99 audio/audio_sdl.c $WIN_MENU_C $WIN_VIDEO_C $WIN_APP_C
+compile_c gnu99 audio/audio_sdl.c game/hdr_present.c $WIN_PAD_C $WIN_MENU_C $WIN_VIDEO_C $WIN_APP_C
 compile_c c89   net/lockstep.c
 compile_c gnu89 net/net_udp.c
 compile_c gnu89 net/netmatch.c
@@ -106,12 +112,14 @@ INT64='-D__int64=long long'
 echo "== renderer"
 $CXX $CXXFLAGS "$INT64" -DOPENCNC3D_NO_MAIN \
      $CDEFS -include "$ROOT/game/opencnc3d_build.h" $INC -I"$HDR" \
-     -c "$WIN_EYES_CPP" -o "$OBJ/cnc_eyes_lib.o"
+     -c "$WIN_EYES_CPP" -o "$OBJ/cnc_eyes_lib.o" &
+LIB_JOB=$!
 $CXX $CXXFLAGS "$INT64" \
      $CDEFS -include "$ROOT/game/opencnc3d_build.h" $INC -I"$HDR" \
      -c "$WIN_EYES_CPP" -o "$OBJ/cnc_eyes_main.o"
 $CXX $CXXFLAGS "$INT64" \
      $CDEFS $INC -I"$HDR" -c "$WIN_APP_CPP" -o "$OBJ/opencnc3d.o"
+wait $LIB_JOB
 
 # SDL2, OpenGL, zlib (the pack reader), libcurl (the game list), libdl (the brain).
 LIBS="$(sdl2-config --libs) -lGL -lz -lcurl -ldl -lm"
@@ -133,7 +141,7 @@ sh "$ROOT/tools/launcher/make-config.sh"
     . ./sources.sh
     # gnu99: the launcher is written the way Apple clang accepts under gnu89,
     # which GCC rejects (declarations inside for, and mixed declarations).
-    gcc -O2 -g -Wall -std=gnu99 -I. -I../game -I../menu -I../video \
+    $CC -O2 -g -Wall -std=gnu99 $OPENCNC3D_LINUX_INC -I. -I../game -I../menu -I../video \
         -DGL_SILENCE_DEPRECATION $PATHMAP \
         -o "$OUT/opencnc3d-launcher" $LAUNCHER_SOURCES \
         $(sdl2-config --cflags --libs) -lGL -lcurl -lz -lm
@@ -142,7 +150,7 @@ sh "$ROOT/tools/launcher/make-config.sh"
 if [ $DO_BRAIN -eq 1 ]; then
     echo "== brains (TiberianDawn.so + RedAlert.so)"
     command -v cmake >/dev/null
-    BUILD=brain/vanilla/build-native
+    BUILD="${OPENCNC3D_BRAIN_BUILD:-brain/vanilla/build-native}"
     # A cache from another machine or another cmake refuses every later configure
     # and then a copy would ship the previous library. Throw that cache away.
     if [ -f "$BUILD/CMakeCache.txt" ]; then
@@ -152,14 +160,14 @@ if [ $DO_BRAIN -eq 1 ]; then
             rm -rf "$BUILD"
         fi
     fi
-    JOBS=$(nproc 2>/dev/null || echo 4)
+    JOBS=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
     cmake -S brain/vanilla -B "$BUILD" \
           -DCMAKE_BUILD_TYPE=RelWithDebInfo \
           -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-          -DCMAKE_CXX_FLAGS="-fms-extensions -fpermissive -flifetime-dse=1 $PATHMAP" \
+          -DCMAKE_CXX_FLAGS="-fms-extensions -fpermissive $BRAIN_CXXFLAGS $PATHMAP" \
           -DCMAKE_C_FLAGS="$PATHMAP" \
           -DBUILD_REMASTERTD=ON -DBUILD_VANILLATD=OFF -DBUILD_VANILLARA=OFF \
-          -DBUILD_REMASTERRA=ON -DSDL2=OFF -DOPENAL=OFF -DNETWORKING=OFF
+          -DBUILD_REMASTERRA=ON -DSDL2=OFF -DOPENAL=OFF -DNETWORKING=OFF $OPENCNC3D_LINUX_CMAKE
     cmake --build "$BUILD" --target TiberianDawn RedAlert -j"$JOBS"
     TD_LIB="$BUILD/tiberiandawn/TiberianDawn.so"
     RA_LIB="$BUILD/redalert/RedAlert.so"
