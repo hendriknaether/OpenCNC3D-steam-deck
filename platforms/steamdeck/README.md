@@ -43,7 +43,8 @@ page, and choosing it hands the pointer the building to place. Superweapons are 
 ## Steam Deck layout
 
 `controller_neptune_opencnc3d.vdf` is a Steam Input template. It adds what the game cannot
-see for itself: the right trackpad as a mouse, R4 cancel, R5 attack-move, L4 select all on
+see for itself: the right trackpad as a mouse, the left one as a slow mouse for exact aiming
+(both click when pressed; hold the press and slide for a selection box), R4 cancel, R5 attack-move, L4 select all on
 screen, L5 go to base (the H key). Copy it to
 `~/.local/share/Steam/controller_base/templates/`, restart Steam, and choose it under the
 game's controller settings, Templates. A Steam update may remove it; copy it again.

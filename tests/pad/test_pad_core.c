@@ -38,8 +38,11 @@ static void stick(void)
     pad_stick(&t, 0.72f, 0.72f, t.curve, &x, &y); m = sqrtf(x * x + y * y);
     CHECK(m > 0.99f && m < 1.01f && fabsf(x - y) < 1e-5f);                       /* round */
     pad_stick(&t, NAN, 0, t.curve, &x, &y); CHECK(x == 0 && y == 0);
-    fresh(1, 1); I.lx = 1; run(10); m = O.dx; E.slow = 0.5f; run(10);
-    CHECK(m > 0 && fabsf(O.dx - m * 0.5f) < 1e-3f);
+    /* near a unit a gentle push is held back and a full one is not */
+    fresh(1, 1); I.lx = 0.4f; run(10); m = O.dx; E.slow = 0.5f; run(10); CHECK(m > 0 && O.dx < m * 0.6f && O.dx >= m * 0.5f);
+    fresh(1, 1); I.lx = 1; run(10); m = O.dx; E.slow = 0.5f; run(10); CHECK(m > 0 && fabsf(O.dx - m) < 1e-3f);
+    /* the width of the Deck's screen in well under a second; a menu is slower */
+    CHECK(m * 100.0f > 1280 * 1.3f); fresh(0, 0); I.lx = 1; run(10); CHECK(O.dx > 0 && O.dx < m * 0.7f);
 }
 static void tap_and_double(void)
 {

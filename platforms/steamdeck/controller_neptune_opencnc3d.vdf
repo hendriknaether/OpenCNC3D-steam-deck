@@ -2,7 +2,7 @@
 {
 	"version"		"3"
 	"title"		"OpenCNC3D"
-	"description"		"Stick or right trackpad moves the pointer, R2 or A clicks. Hold L2 for orders, R1 to build. R4 cancel, R5 attack-move, L4 select all on screen, L5 go to base."
+	"description"		"Stick or right trackpad moves the pointer, the left trackpad moves it slowly for exact aiming, R2 or A clicks. Hold L2 for orders, R1 to build. R4 cancel, R5 attack-move, L4 select all on screen, L5 go to base."
 	"controller_type"		"controller_neptune"
 	"group"
 	{
@@ -327,6 +327,31 @@
 			}
 		}
 	}
+	"group"
+	{
+		"id"		"8"
+		"mode"		"absolute_mouse"
+		"inputs"
+		{
+			"click"
+			{
+				"activators"
+				{
+					"Full_Press"
+					{
+						"bindings"
+						{
+							"binding"		"mouse_button LEFT"
+						}
+					}
+				}
+			}
+		}
+		"settings"
+		{
+			"sensitivity"		"40"
+		}
+	}
 	"preset"
 	{
 		"id"		"0"
@@ -340,6 +365,7 @@
 			"3"		"left_trigger active"
 			"4"		"right_trigger active"
 			"5"		"right_trackpad active"
+			"8"		"left_trackpad active"
 			"6"		"dpad active"
 		}
 	}

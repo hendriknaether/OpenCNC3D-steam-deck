@@ -76,6 +76,7 @@ typedef struct PadTune {
     float outer;            /* tilt at which the stick counts as fully over               */
     float curve;            /* above 1: gentle near the centre, quick at the rim          */
     float speed;            /* pointer speed at full tilt, in window heights a second     */
+    float menu_speed;       /* the same in a menu, where everything is near               */
     float trig_on, trig_off;/* a trigger is a button with two thresholds, so it cannot
                                chatter around one                                         */
     double hold_ms;         /* primary held this long becomes the growing box             */
@@ -93,7 +94,7 @@ typedef struct PadTune {
 static PadTune pad_tune_default(void)
 {
     PadTune t;
-    t.dead = 0.18f;  t.outer = 0.96f; t.curve = 1.8f;  t.speed = 1.35f;
+    t.dead = 0.18f;  t.outer = 0.96f; t.curve = 1.8f;  t.speed = 2.4f; t.menu_speed = 1.35f;
     t.trig_on = 0.50f; t.trig_off = 0.35f;
     t.hold_ms = 280.0; t.save_ms = 600.0; t.double_ms = 350.0; t.double_dist = 0.05f;
     t.box_min = 0.05f; t.box_max = 0.42f; t.box_secs = 1.3f;
@@ -321,10 +322,15 @@ static void pad_core_step(PadCore* c, const PadIn* in, const PadEnv* e, PadOut* 
     }
 
     /* ---- the pointer ---- */
-    slow = e->slow > 0.0f && e->slow < 1.0f ? e->slow : 1.0f;
     pad_stick(&c->tune, c->quiet & 1 ? 0.0f : in->lx, c->quiet & 1 ? 0.0f : in->ly, c->tune.curve, &sx, &sy);
-    o->dx = sx * c->tune.speed * slow * e->height * e->dt;
-    o->dy = sy * c->tune.speed * slow * e->height * e->dt;
+    /* THE STICK CROSSES THE MAP, a trackpad does the fine work. So the help near something
+       to aim at fades with the tilt: a stick pushed right over is on its way somewhere
+       else, and is not held back by every unit it passes. */
+    slow = e->slow > 0.0f && e->slow < 1.0f ? e->slow : 1.0f;
+    slow += (1.0f - slow) * sqrtf(sx * sx + sy * sy);
+    slow *= (e->mission ? c->tune.speed : c->tune.menu_speed) * e->height * e->dt;
+    o->dx = sx * slow;
+    o->dy = sy * slow;
     c->tap_x += o->dx;
     c->tap_y += o->dy;
     pad_stick(&c->tune, c->quiet & 2 ? 0.0f : in->rx, c->quiet & 2 ? 0.0f : in->ry, 1.4f, &sx, &sy);
