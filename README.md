@@ -9,13 +9,19 @@ fan project, not affiliated with or endorsed by Electronic Arts or Nintendo.
 
 - **Controller support**, on every platform: a selection frame instead of an arrow. Small, it
   shows what A would do to the unit it closes round; large, it lights up everyone it would
-  select. Unit groups on the D-pad, and hold-to-open wheels for orders (L2) and building (R1).
+  select. Hold A and it grows. Unit groups on the D-pad, and hold-to-open wheels for orders (L2)
+  and building (R1).
   On the Deck, the right trackpad is a mouse and the left one a slower mouse for exact aiming.
 - **A native Steam Deck build**, without Proton. It starts full screen at 1280x800 with
   vertical sync.
+- **Health at a glance**: whatever you point at shows its health without being selected, in a
+  bar of clear blocks (Enhanced).
 - **HDR10 in Gaming Mode** on the Deck OLED, with three colour looks: accurate, wide and vivid.
 - **Speed**: light, shadow and mist are skipped where the shroud or the sidebar hides them, the
-  ground and contact shadows cost less, and building textures load on up to six threads.
+  ground and contact shadows cost less, and building textures load on up to six threads. While
+  a mission loads, its name and a bar show how far it is.
+- **Fixes**: seventeen faults that the original's later changelogs name, found and fixed here,
+  among them enemy groups that chased aircraft they cannot hit, and missing health bars.
 
 Measured on a Steam Deck OLED at 1280x800 with every effect on (GDI mission 10):
 
@@ -45,7 +51,7 @@ stay. Music, movies and Red Alert's data come through the OpenCNC3D Launcher in 
 menu.
 
 To build it yourself on a Mac or a Linux machine (on a Mac, first `brew install zig cmake
-ninja llvm`): `tools/linux/package-deck.sh 1` makes the same download in `build/release/`.
+ninja llvm`): `tools/linux/package-deck.sh 2` makes the same download in `build/release/`.
 
 The **[Steam Deck guide](platforms/steamdeck/README.md)** has every button, the wheels, the
 layout, HDR and the settings.

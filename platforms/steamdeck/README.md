@@ -41,7 +41,8 @@ Change the size with L1 and the right stick, with R4 and L4 on a Deck (Page Up a
 on a keyboard, while a controller is connected), or by holding A.
 
 What the frame or the mouse points at shows its health, buildings and enemies too, without
-being selected. In the Enhanced look the health bar is made of blocks, wide on buildings and slim on units.
+being selected. In the Enhanced look the health bar is made of blocks, wide on buildings and
+slim on units.
 
 Controller clicks always follow the Classic mouse scheme, whatever the setting.
 
@@ -69,7 +70,7 @@ R5 attack-move, L5 go to base (the H key). The installer copies it to
 `~/.local/share/Steam/controller_base/templates/`. Restart Steam and choose it under the
 game's controller settings, Templates. A Steam update may remove it; run the installer again.
 
-The layout has not been tried on a Deck yet.
+The layout has had little testing so far.
 
 ## The native Deck build
 
@@ -79,7 +80,7 @@ programs and an installer (`install.sh`). To build them on a Mac or a Linux mach
 ```
 brew install zig cmake ninja llvm     # on a Mac
 tools/linux/build-deck.sh             # -> build/deck/, the programs alone
-tools/linux/package-deck.sh 1         # -> build/release/, the download, as release deck.1
+tools/linux/package-deck.sh 2         # -> build/release/, the download, as release deck.2
 ```
 
 On a Deck the game does these things by itself (`game/deck_mod.h`; `OPENCNC3D_DECK=0` turns
