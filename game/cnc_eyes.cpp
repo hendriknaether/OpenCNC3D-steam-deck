@@ -48845,6 +48845,8 @@ static bool map_import_enemy_side(const GameOpts* o)
     fclose(f); return soviet;
 }
 
+#include "boot_screen.h"
+
 int game_boot(SDL_Window* win, const GameOpts* o)
 {
     StartupBootScope startupBoot(o ? o->scen : NULL);
@@ -48878,6 +48880,7 @@ int game_boot(SDL_Window* win, const GameOpts* o)
     }
     g_raAudio = g_dos2dRa;
     g_raModule = g_dos2dRa;
+    boot_screen_begin(win, o);
     /* (the sound engine took its language before the game was known: Red Alert's pack now) */
     lang_apply_audio();
     /* Red Alert's Enhanced dialogs come from its own kit in a renderer started on its own
@@ -49016,6 +49019,7 @@ int game_boot(SDL_Window* win, const GameOpts* o)
         fclose(pf);
     }
 
+    boot_screen(0.01f);
     g_bootStage = "boot_brain (load dylib, CNC_Init, start scenario)";
     if (!boot_brain(find_brain(o->dylib), o->content, o->dir, o->scen, o->build, o)) {
         /* Every refusal inside names itself; this is the floor under the ones that do
@@ -49063,6 +49067,7 @@ int game_boot(SDL_Window* win, const GameOpts* o)
 
     set_cam_mode(g_camMode);          /* also builds the billboard basis for the pitch */
     set_dist(g_dist);
+    boot_screen(0.03f);
     g_bootStage = "load_pack (the mission's art)";
     if (!load_pack(packpath.c_str(), g_pack)) {
         /* load_pack has already said on stderr exactly which read refused; the player's
@@ -49088,22 +49093,26 @@ int game_boot(SDL_Window* win, const GameOpts* o)
        disc once per process; appended to every pack, because pack_free takes them away
        with the rest of it. Loaded whether or not Enhanced is on, for the reason the
        authored models are: the Visuals page can switch Enhanced on mid-mission. */
+    boot_screen(0.05f);
     n64fix_load(o->models3d);
     n64fix_attach();
     /* AND THE REMASTERED BUILDINGS (ebld_mod.h), the same way and for the same reasons:
        read once, appended to every pack, loaded whether or not Enhanced is on. */
     ebld_load(o->models3d);
     /* the remastered cursors: read once, attached to each pack by c3d_init */
+    boot_screen(0.06f);
     ecur_load(o->models3d);
     ecur_ra_load(o->models3d);
     ebld_attach();
     /* AND THE REMASTERED VEHICLES AND AIRCRAFT (evhc_mod.h), after the buildings, whose
        attach begins the pack's liveries afresh. */
+    boot_screen(0.09f);
     evhc_load(o->models3d);
     evhc_load_gun_ra(o->models3d);
     evhc_attach();
     /* AND THE PLACEMENTS (ebld_place.h), last: each finds its building's triangles in the
        pack meshes the two above just made, and the Construction Yard its MCV's. */
+    boot_screen(0.11f);
     eplc_load(o->models3d);
     eplc_attach();
     /* AND RED ALERT'S ATOM BOMB (ra3d_atom_mod.h): its blast's parts and textures, read
@@ -49177,6 +49186,7 @@ int game_boot(SDL_Window* win, const GameOpts* o)
        and loaded whichever art is chosen, since the art can be switched mid-mission. It
        sits beside the mission's packs; a missing one is a line on stderr and soldiers
        drawn in the cartridge art stand while they fight. */
+    boot_screen(0.19f);
     n64inf_load("n64infantry.pack");
     n64inf_livery_build();
     /* Uniform source pairs are needed only during the boot's livery build.
@@ -49195,6 +49205,7 @@ int game_boot(SDL_Window* win, const GameOpts* o)
 
     /* The cartridge's particle-effect textures (see bake_efx.py). Needs the live GL
        context; a missing pack degrades to the old procedural billboards. */
+    boot_screen(0.20f);
     efx_load_pack(o->efx);
     /* And the remastered art beside it, loaded whatever the mode: Enhanced can be turned on
        mid-game, and it only draws while it is (g_efxEnhOn). */
@@ -49230,6 +49241,7 @@ int game_boot(SDL_Window* win, const GameOpts* o)
         fprintf(stderr, "edit: free camera yaw %.0f pitch %.0f height %.0f\n",
                 g_camFreeYaw, g_camFreePitch, g_camFreeY);
     }
+    boot_screen(0.20f);
     verdict_load(o->verdict);   /* needs the live GL context: it uploads textures */
     dostib_load(o->dostib);
     /* Enhanced only when it draws, but loaded unconditionally: the panel can turn
@@ -49253,9 +49265,12 @@ int game_boot(SDL_Window* win, const GameOpts* o)
        and an upload needs a live GL context. */
     /* BEFORE the models, because m3_load uploads and the first draw may follow it
        immediately; the cube has to exist by then. */
+    boot_screen(0.20f);
     sky3d_load(o->sky3d);
     sky3d_load_freeglue_reflection("freeglue.pack");
+    boot_screen(0.20f);
     m3_load(o->models3d);
+    boot_screen(0.27f);
     ant3d_load(o->models3d);
     /* the Unity explosion beside the models, and its two hooks: the claim, which takes
        the anims it replaces away from the cartridge's recipes, and the pass the chain
@@ -49322,6 +49337,7 @@ int game_boot(SDL_Window* win, const GameOpts* o)
         FILE* rf = fopen(rp, "rb");
         if (rf) { fclose(rf); rock3d_load(rp); }
     }
+    boot_screen(0.35f);
     desert_details_load();
     /* --texset, applied here because g_pack is loaded by now and the answer depends on
        it. AND IT SAYS SO WHEN IT CANNOT BE HONOURED, which is the whole reason this
@@ -49369,6 +49385,7 @@ int game_boot(SDL_Window* win, const GameOpts* o)
                     fx_texset_name(o->texset), fx_texset_name(drawn),
                     packpath.c_str(), g_pack.magic);
     }
+    boot_screen(0.43f);
     doscrate_load(o->doscrate);
     smudge_load(o->smudge);
     /* The remastered aprons live beside the smudge pack, as bibenh.pack. */
@@ -49387,6 +49404,7 @@ int game_boot(SDL_Window* win, const GameOpts* o)
     /* THE LAST OF THE MISSION'S SET-UP, and load_pack has to stop taking the blame for
        it. The pack is home by here; what is left calls out again -- the sidebar and the
        DOS cursor upload their own textures, and the score opens the disc after that. */
+    boot_screen(0.46f);
     g_bootStage = "sidebar, cursor and score";
 
     /* The sidebar needs a live GL context (it uploads the cameo and font textures), so
@@ -49687,6 +49705,7 @@ int game_boot(SDL_Window* win, const GameOpts* o)
     }
     /* The mission is up. Anything that dies from here on is not a mission-start fault, and
        the stage must stop claiming that it is. */
+    boot_screen(0.50f);
     g_bootStage = "mission running";
     stuck_arm(true, o);
     startupBoot.complete();
@@ -51145,8 +51164,11 @@ int game_loop(SDL_Window* win, const GameOpts* o)
     int prepareWidth = fbw0, prepareHeight = fbh0;
     SDL_GL_GetDrawableSize(win, &prepareWidth, &prepareHeight);
     startup_trace_prepare_required(prepareWidth, prepareHeight);
+    boot_screen(0.57f);
     startup_trace_prepare_loading();
+    boot_screen(0.85f);
     gmw_prewarm_loading();      /* Enhanced's inputs, when the mission starts in another mode */
+    boot_screen_end();
     perf_trace_begin_session(win);
     double start_ms = (double)SDL_GetTicks();
     double next_tick = start_ms;

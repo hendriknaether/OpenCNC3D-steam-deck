@@ -1040,6 +1040,7 @@ static void ebld_prepare_print_rejected(const char* when)
             g_ebldPrepare.budgetHit ? 1 : 0, g_ebldPrepare.disabledByFailure ? 1 : 0, when);
 }
 static void evhc_prepare_tick(void);  /* evhc_mod.h */
+static void boot_screen(float share);  /* boot_screen.h */
 static void ebld_prepare_loading(double budgetMs = 2000.0, bool deferRequired = false)
 {
     if (!ebld_prepare_on()) return;
@@ -1052,11 +1053,17 @@ static void ebld_prepare_loading(double budgetMs = 2000.0, bool deferRequired = 
     bool done = false;
     EbldAheadScope ahead;
     unsigned aheadAt = ~0u;
+    int quarters = 0;                      /* of a second: the loading bar moves on */
     while (jobs < 8192 && (double)(SDL_GetPerformanceCounter() - start) * 1000.0
                              / SDL_GetPerformanceFrequency() < budgetMs) {
         if (aheadAt != g_ebldPrepare.textures) { aheadAt = g_ebldPrepare.textures; ebld_ahead_fill(); }
         if (!ebld_prepare_step(true)) { done = true; break; }
         jobs++;
+        const double spent = (double)(SDL_GetPerformanceCounter() - start) / SDL_GetPerformanceFrequency();
+        if (spent * 4.0 >= quarters + 1) {
+            quarters = (int)(spent * 4.0);
+            boot_screen(0.57f + 0.28f * (float)std::min(1.0, spent * 1000.0 / budgetMs));
+        }
         SDL_PumpEvents();                  /* loading remains responsive, never advances sim */
         if (g_au) audio_frame(g_au, 0);     /* refill music without advancing world/audio clocks */
         if (SDL_QuitRequested()) break;
