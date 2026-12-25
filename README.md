@@ -1,4 +1,54 @@
-# OpenCNC3D
+# OpenCNC3D for the Steam Deck
+
+A fork of [OpenCNC3D](https://github.com/freschism3000/OpenCNC3D) that makes it feel at home on
+the Steam Deck: full controller support, a native SteamOS build, HDR on the OLED model, and a
+renderer tuned for the Deck's 15 watts. It is based on OpenCNC3D v0.9.12. This is an unofficial
+fan project, not affiliated with or endorsed by Electronic Arts or Nintendo.
+
+## What this fork adds
+
+- **Controller support**, on every platform: a stick-driven pointer, a growing selection box,
+  unit groups on the D-pad, and hold-to-open wheels for orders (L2) and building (R1). On the
+  Deck, the right trackpad is a mouse and the left one a slower mouse for exact aiming.
+- **A native Steam Deck build**, without Proton. It starts full screen at 1280x800 with
+  vertical sync.
+- **HDR10 in Gaming Mode** on the Deck OLED, with three colour looks: accurate, wide and vivid.
+- **Speed**: light, shadow and mist are skipped where the shroud or the sidebar hides them, the
+  ground and contact shadows cost less, and building textures load on up to six threads.
+
+Measured on a Steam Deck OLED at 1280x800 with every effect on (GDI mission 10):
+
+| | A frame takes | Frames a second |
+|---|---|---|
+| Start of the mission | about 13 ms | about 76 |
+| Full base on screen | about 24 ms | about 41 |
+
+Set the Deck's frame limit to 45, or to 30 for an even pace with a full base.
+
+**Not tested:** Red Alert on the Deck, and the changes in this fork on Windows. Playing with a
+controller has had little testing so far.
+
+## Install it on a Deck
+
+There is no ready-made download; build it on a Mac or a Linux machine (on a Mac, first
+`brew install zig cmake ninja`):
+
+```
+git clone https://github.com/hendriknaether/OpenCNC3D-steam-deck.git
+cd OpenCNC3D-steam-deck
+tools/linux/build-deck.sh             # -> build/deck/
+```
+
+1. Copy `opencnc3d`, `opencnc3d-launcher`, `TiberianDawn.so` and `RedAlert.so` from
+   `build/deck/` to one folder on the Deck.
+2. In Desktop Mode, start `opencnc3d-launcher` once; it installs the game data.
+3. Add `opencnc3d` to Steam as a non-Steam game.
+4. For the trackpads and the back buttons, install the Steam Input layout.
+
+The **[Steam Deck guide](platforms/steamdeck/README.md)** has every button, the wheels, the
+layout, HDR and the settings.
+
+## About OpenCNC3D
 
 A faithful PC recreation of the Nintendo 64 presentation of Command & Conquer:
 the GPL Tiberian Dawn game logic (the brain), the N64 cartridge's own 3D assets
@@ -15,6 +65,7 @@ earlier plan for a native Windows 98 / 3dfx Voodoo 2 build was dropped.
 - `brain/` four additive portability patches over Vanilla Conquer, plus the host
 - `tools/` ROM extraction: overlay resolver, codecs, scene graphs, textures
 - `sidebar/`, `menu/`, `video/` the 1995 MS-DOS UI layers, rebuilt from the original CD
+- `platforms/steamdeck/` the Steam Deck guide and controller layout
 - `docs/` design charter, RE findings, the recovered N64 camera, changelog
 
 No game data lives in this repository. Baking your own packs needs your N64 cartridge
@@ -22,11 +73,12 @@ dump and your 1995 MS-DOS discs. On Windows, macOS and Linux the launcher downlo
 the published module packages instead. See **[BUILDING.md](BUILDING.md)**, and the
 README in each of `data/rom/`, `data/dosdata/` and `data/assets/`.
 
-## This repository is a snapshot, not a history
+## This fork and the original
 
-Each release replaces this repository wholesale: a single commit carrying the tree as it
-stood at that version. There is no development history here, and a new release does not
-build on the previous one, so re-clone or hard-reset rather than pulling.
+The original project replaces its whole repository with a single commit at each release. This
+fork keeps its own history on top of v0.9.12, and its code sits mostly in separate files with
+small hooks, so that a new release can be taken over. The native Linux build it stands on was
+written by jagiella, as a pull request to the original project.
 
 ## Licence
 
