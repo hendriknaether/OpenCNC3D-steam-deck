@@ -41,7 +41,7 @@ Change the size with L1 and the right stick, with R4 and L4 on a Deck (Page Up a
 on a keyboard, while a controller is connected), or by holding A.
 
 What the frame or the mouse points at shows its health, buildings and enemies too, without
-being selected. In the Enhanced look the health bar is wide and made of blocks.
+being selected. In the Enhanced look the health bar is made of blocks, wide on buildings and slim on units.
 
 Controller clicks always follow the Classic mouse scheme, whatever the setting.
 

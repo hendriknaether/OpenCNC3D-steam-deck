@@ -31309,7 +31309,9 @@ static void shroud_dispatch_draw(void)
    the controller's frame, a small object's is taller, so that its blocks can be told apart,
    and the colours are brighter. N64 and Classic keep the bars of their own games. */
 static const float HB_THIN  = 16.0f / 256.0f;       /* the cartridge's 16 leptons */
-static const float HB_BOLD  = 60.0f / 256.0f;
+static const float HB_BOLD  = 60.0f / 256.0f;       /* a building's */
+static const float HB_SLIM  = 34.0f / 256.0f;       /* a vehicle's, an aircraft's, a ship's */
+static const float HB_MAN   = 27.0f / 256.0f;       /* a soldier's: he is hardly wider himself */
 static const float HB_OFF   = 18.0f / 256.0f;
 static const float HB_BLOCK = 0.27f;                /* one block and its gap, in cells */
 
@@ -31387,9 +31389,10 @@ static float hb_height_scale(void)
     return g_dist / N64_DIST_DEF;
 }
 
-static float hb_width(void)
+static float hb_width(const SimObject& o)
 {
-    return hb_bold() ? HB_BOLD * hb_height_scale() : HB_THIN;
+    if (!hb_bold()) return HB_THIN;
+    return (o.kind == K_BUILDING ? HB_BOLD : o.kind == K_INFANTRY ? HB_MAN : HB_SLIM) * hb_height_scale();
 }
 
 /* How far the bar stands off the object's own left edge. */
@@ -31445,7 +31448,7 @@ static std::vector<HBar> collect_health_bars(int fbw, int fbh)
         HBar b;
         b.idx  = i;
         b.x1   = o.wx - L * 0.5f - hb_off();   /* the object's own left edge */
-        b.x0   = b.x1 - hb_width();
+        b.x0   = b.x1 - hb_width(o);
         b.z    = o.wz + overlay_zoff(o);   /* Class->vtbl[+0x1C]; 0 for non-buildings */
         /* AIRBORNE: the cartridge lifts the strip by Altitude*10 leptons for
            RTTI_AIRCRAFT (ROM 0x17645C). Registered in known-gap notes as owed since the
@@ -31474,16 +31477,18 @@ static void hb_blocks(const HBar& b, unsigned ratio256, float ratio)
     float r = 0.28f, g = 1.0f, bl = 0.30f;                  /* hb_colour's thresholds */
     if (ratio256 < 0x3F)      { r = 1.0f; g = 0.16f; bl = 0.10f; }
     else if (ratio256 < 0x7F) { r = 1.0f; g = 0.86f; bl = 0.18f; }
-    const float L = b.yTop - b.yBot, wide = b.x1 - b.x0, e = wide * 0.15f;
-    const int   n = std::max(4, (int)(L / (HB_BLOCK * wide / HB_BOLD) + 0.5f));
-    const float step = (L - e) / (float)n, lit = std::min(1.0f, std::max(0.0f, ratio)) * (float)n;
+    /* the gaps are the same on every bar; a slim one's sides are thinner, to leave it colour */
+    const float L = b.yTop - b.yBot, k = hb_height_scale(), gap = 0.035f * k;
+    const float e = std::min(gap, (b.x1 - b.x0) * 0.2f);
+    const int   n = std::max(4, (int)(L / (HB_BLOCK * k) + 0.5f));
+    const float step = (L - gap) / (float)n, lit = std::min(1.0f, std::max(0.0f, ratio)) * (float)n;
     glColor3f(0.02f, 0.02f, 0.02f);
     hb_quad(b.x0, b.yBot, b.x0 + e, b.yTop, b.z);
     hb_quad(b.x1 - e, b.yBot, b.x1, b.yTop, b.z);
     for (int i = 0; i <= n; i++)
-        hb_quad(b.x0 + e, b.yBot + step * (float)i, b.x1 - e, b.yBot + step * (float)i + e, b.z);
+        hb_quad(b.x0 + e, b.yBot + step * (float)i, b.x1 - e, b.yBot + step * (float)i + gap, b.z);
     for (int i = 0; i < n; i++) {
-        const float y0 = b.yBot + step * (float)i + e, y1 = b.yBot + step * (float)(i + 1);
+        const float y0 = b.yBot + step * (float)i + gap, y1 = b.yBot + step * (float)(i + 1);
         const float ym = y0 + (y1 - y0) * std::min(1.0f, std::max(0.0f, lit - (float)i));
         glColor3f(r, g, bl);
         hb_quad(b.x0 + e, y0, b.x1 - e, ym, b.z);
@@ -31651,7 +31656,7 @@ static std::vector<PipRow> collect_pip_rows(void)
         const float pitch = 48.0f / 256.0f;              /* *0x80097AF4, in cells    */
         PipRow r;
         r.idx   = i;
-        r.x1    = (o.wx - L * 0.5f) - hb_off() - hb_width(); /* west of the health bar   */
+        r.x1    = (o.wx - L * 0.5f) - hb_off() - hb_width(o); /* west of the health bar   */
         r.x0    = r.x1 - 48.0f / 256.0f;                 /* the pip is 48 wide too   */
         r.z     = o.wz + overlay_zoff(o);  /* the same offset, from the same helper */
         /* Same altitude lift as the health bar, from the same helper, so the two strips
