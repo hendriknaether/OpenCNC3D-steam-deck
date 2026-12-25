@@ -77,7 +77,7 @@ struct OverlayArrays {
        a batch held in a static is not reallocated frame after frame. */
     void reset(bool colour, bool texcoord)
     {
-        imm = g_fx.overlay_arrays == 0;
+        imm = g_fx.overlay_arrays == 0 && !deck_overlay_arrays();
         withColour = colour; withTex = texcoord;
         colourSet = texSet = false;
         n = 0;

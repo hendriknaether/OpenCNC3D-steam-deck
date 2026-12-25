@@ -714,12 +714,16 @@ static inline void fx_rt_bind(const FxRT* rt)
    Emitted in CLIP SPACE with both matrix stacks pushed to identity, so no pass in the
    chain has to care what the world left on them. Depth test and blend off, because
    every post pass writes every pixel exactly once. */
+/* Set by seen_mask.h round a pass: the quad is drawn only where the target's borrowed depth
+   buffer lies behind it. */
+static int g_fxQuadDepthTest = 0;
 static void fx_fullscreen_quad(void)
 {
     glMatrixMode(GL_PROJECTION); glPushMatrix(); glLoadIdentity();
     glMatrixMode(GL_MODELVIEW);  glPushMatrix(); glLoadIdentity();
 
-    glDisable(GL_DEPTH_TEST);
+    if (g_fxQuadDepthTest) { glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LESS); }
+    else glDisable(GL_DEPTH_TEST);
     glDepthMask(GL_FALSE);
     glDisable(GL_BLEND);
     glDisable(GL_ALPHA_TEST);

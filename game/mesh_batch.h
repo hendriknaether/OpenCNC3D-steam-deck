@@ -611,6 +611,10 @@ static void mesh_batch_clear(void) {
     g_meshPlacedPrev.clear(); g_meshPlacedNow.clear(); g_meshPlacedSerial=~0u;
 }
 static const MeshBatchEntry* mesh_batch_kept_find(const MeshKey& key) {
+    /* thousands of lookups a frame, each entry a cache miss: buckets enough that the first
+       one looked at is nearly always the right one (8 bytes a bucket) */
+    static const bool roomy = (g_meshBatchCache.max_load_factor(0.25f), true);
+    (void)roomy;
     auto it = g_meshBatchCache.find(key);
     if (it == g_meshBatchCache.end()) { g_meshBatchMisses++; return NULL; }
     it->second.used = g_drawFrameSerial;

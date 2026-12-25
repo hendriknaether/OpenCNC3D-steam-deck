@@ -392,11 +392,11 @@ static bool ebld_prepare_mesh_safe(EbldModel& M)
    everything it reads, and the liveries livery_build_range would paint for it at upload
    (Red Alert's masked rule, the colours seated now; within EBLD_PREPARE_TRANSIENT and the
    optional room, the rest painted on the frame as before). */
-static void ebld_async_start(int index, size_t t)
+static EbldAsyncJob* ebld_async_make(int index, size_t t)
 {
-    if (g_ebldAsyncJob || index < 0 || (size_t)index >= g_ebld.size()) return;
+    if (index < 0 || (size_t)index >= g_ebld.size()) return NULL;
     const EbldModel& M = g_ebld[(size_t)index];
-    if (t >= M.tex.size()) return;
+    if (t >= M.tex.size()) return NULL;
     EbldAsyncJob* J = new EbldAsyncJob();
     J->generation = g_ebldPrepareGeneration;
     J->model = index; J->texture = t;
@@ -424,11 +424,30 @@ static void ebld_async_start(int index, size_t t)
     }
     /* (livery_recolour's table is made here, on this thread, before the worker reads it) */
     { unsigned char a[4] = { 0, 0, 0, 255 }, b[4]; livery_recolour(a, 0, 2, b); }
+    return J;
+}
+static void ebld_async_start(int index, size_t t)
+{
+    if (g_ebldAsyncJob) return;
+    EbldAsyncJob* J = ebld_async_make(index, t);
+    if (!J) return;
     SDL_AtomicSet(&g_ebldAsyncDone, 0);
     g_ebldAsyncJob = J;
     g_ebldAsyncThread = SDL_CreateThread(ebld_async_run, "ebldtex", J);
     if (!g_ebldAsyncThread) { delete J; g_ebldAsyncJob = NULL; }
 }
+/* A texture the structures as they stand draw with, wanted before the rest. */
+static bool ebld_prepare_is_required(int index, const EbldModel& M, size_t t)
+{
+    bool required = M.texIntact[t] != 0;
+    if (mesh_perf_switch("OPENCNC3D_EBLD_STAGE_RESIDENCY")) {
+        const auto wanted = g_ebldPrepare.requiredTextures.find(index);
+        required = wanted != g_ebldPrepare.requiredTextures.end()
+            && (t >= 64 || (wanted->second & (uint64_t(1) << t)) != 0);
+    }
+    return required;
+}
+#include "ebld_ahead.h"
 /* One indivisible original job. Texture jobs can take tens of milliseconds and are
    therefore done in one go ONLY while loading or explicitly paused, never under a nominal
    per-frame budget. In play (asyncTextures) a texture's CPU work goes to the worker first
@@ -448,13 +467,7 @@ static bool ebld_prepare_step_impl(bool texturesAllowed, bool constructionOnly,
         if (phase != 1) {
             if (!texturesAllowed && !asyncTextures) continue;
             for (size_t t = 0; t < M.tex.size(); t++) {
-                bool required = M.texIntact[t] != 0;
-                if (mesh_perf_switch("OPENCNC3D_EBLD_STAGE_RESIDENCY")) {
-                    const auto wanted = g_ebldPrepare.requiredTextures.find(index);
-                    required = wanted != g_ebldPrepare.requiredTextures.end()
-                        && (t >= 64 || (wanted->second & (uint64_t(1) << t)) != 0);
-                }
-                if ((phase == 0) != required) continue;
+                if ((phase == 0) != ebld_prepare_is_required(index, M, t)) continue;
                 if ((size_t)M.tex0 + t >= g_pack.tex.size() || g_pack.tex[M.tex0 + t].gl) continue;
                 const uint64_t job = ((uint64_t)(unsigned)index << 32) | (uint64_t)t;
                 if (g_ebldPrepare.rejected.count(job)) continue;
@@ -942,7 +955,14 @@ static void ebld_prepare_required_loading_impl(void)
     if (!jobs.empty() && !ebld_prepare_headroom(remaining)) {
         state.requiredReason = "headroom"; return;
     }
+    EbldAheadScope ahead;
+    size_t nextAhead = 0;
     for (const EbldRequiredTexture& job : jobs) {
+        /* (the next few unpacked meanwhile on the other cores, ebld_ahead.h) */
+        while (nextAhead < jobs.size() && g_ebldAhead.size() < ebld_ahead_threads()) {
+            ebld_ahead_start(jobs[nextAhead].model, jobs[nextAhead].texture);
+            nextAhead++;
+        }
         if (SDL_QuitRequested()) { state.requiredReason = "quit"; return; }
         if (!ebld_prepare_headroom(remaining)) { state.requiredReason = "headroom"; return; }
         EbldModel& model = g_ebld[job.model];
@@ -1030,8 +1050,11 @@ static void ebld_prepare_loading(double budgetMs = 2000.0, bool deferRequired = 
     const Uint64 start = SDL_GetPerformanceCounter();
     unsigned jobs = 0;
     bool done = false;
+    EbldAheadScope ahead;
+    unsigned aheadAt = ~0u;
     while (jobs < 8192 && (double)(SDL_GetPerformanceCounter() - start) * 1000.0
                              / SDL_GetPerformanceFrequency() < budgetMs) {
+        if (aheadAt != g_ebldPrepare.textures) { aheadAt = g_ebldPrepare.textures; ebld_ahead_fill(); }
         if (!ebld_prepare_step(true)) { done = true; break; }
         jobs++;
         SDL_PumpEvents();                  /* loading remains responsive, never advances sim */

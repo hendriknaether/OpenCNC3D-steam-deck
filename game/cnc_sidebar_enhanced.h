@@ -385,6 +385,23 @@ static void eh_bar_compose(EH_State& state)
     hud_enhanced_bar(g_ehBar,g_h6Pack,&state);
 }
 
+/* Where the bar will stand in the frame now being made, told to seen_mask.h so that nothing
+   is lit under it. Its texture is last frame's; the shape of it changes with the rows alone,
+   and a drawer that slides, or one the database page has sent away, is not counted. */
+static int g_ehBarDrawnH=0;
+static void eh_bar_covers(int fbw,int fbh)
+{
+    if(!sb_enabled()||!eh_enabled()||rah_enabled()||g_h6SlideX||g_h6SlideTarget||!g_h6TexBar||fbw<1||fbh<1)return;
+    sb_layout(fbw,fbh);
+    const int h=hud_enhanced_height(g_h6Rows);
+    if(h!=g_ehBarDrawnH)return;
+    const float x=g_dbX0-73*g_h6Scale,y=g_dbY0;
+    SeenBar& b=g_seenBar;
+    b.x0=x/fbw;b.x1=(x+EH_WIDTH*g_h6Scale)/fbw;
+    b.y1=1-y/fbh;b.y0=1-(y+h*g_h6Scale)/fbh;
+    b.u=(float)EH_WIDTH/H6_POT_W;b.v=(float)h/H6_POT_H;b.tex=g_h6TexBar;
+}
+
 static void eh_draw_panel(const H6_State& original,int fbw,int fbh)
 {
     EH_State state;memset(&state,0,sizeof state);state.base=original;state.rows=g_h6Rows;
@@ -444,6 +461,7 @@ static void eh_draw_panel(const H6_State& original,int fbw,int fbh)
     ehq_clock_step();
     ehq_draw(x,y,sc,fbh);
     h6_tex_quad(g_h6TexBar,EH_WIDTH,h,x,y,x+EH_WIDTH*sc,y+h*sc);
+    g_ehBarDrawnH=h;
     struct Header {const char *label;int value,frame,width;float x;GLuint *texture;};
     const int leftWidth=fbw<664*sc?148:160;
     Header tabs[]={

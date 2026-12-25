@@ -96,6 +96,12 @@ static const char* clear_blend_path(void)
     return installed.empty()?NULL:installed.c_str();
 }
 static bool clear_blend_requested(void) { return clear_blend_path()!=NULL; }
+/* Cells wholly under the shroud are left out (draw_clear_blend_td); 0 draws them, to compare. */
+static bool clear_blend_skip_dark(void)
+{
+    static const bool on = [](){ const char* e = getenv("OPENCNC3D_GROUND_SKIP_DARK"); return !(e && *e == '0'); }();
+    return on;
+}
 /* Set while the frame hook builds the clear ground's field ahead of a switch to Enhanced
    (gmw_prewarm): the draws below then stop once the field is made, outside any frame. */
 static bool g_clearBlendPrepareOnly = false;
@@ -244,16 +250,27 @@ vec3 cbMaterial(sampler2D material,float salt,float count,vec3 mean,
     vec2 base=floor(p);
     vec4 distances=vec4(1.0e8);
     vec2 a=base,b=base,c=base,d=base;
-    // 5x5 search encloses the four nearest jittered sites even at cell boundaries.
-    // The fourth site has zero weight, so changing the nearest set is continuous.
-    for(int y=-2;y<=2;++y)for(int x=-2;x<=2;++x) {
-        vec2 id=base+vec2(float(x),float(y));
-        vec2 site=id+vec2(0.5)+(cbHash(id,salt).xy-vec2(0.5))*0.8;
-        vec2 delta=p-site;float q=dot(delta,delta);
-        if(q<distances.x) { distances=vec4(q,distances.xyz);d=c;c=b;b=a;a=id; }
-        else if(q<distances.y) { distances=vec4(distances.x,q,distances.yz);d=c;c=b;b=id; }
-        else if(q<distances.z) { distances=vec4(distances.xy,q,distances.z);d=c;c=id; }
-        else if(q<distances.w) { distances.w=q;d=id; }
+    // The four nearest jittered sites, even at cell boundaries, are within the 5x5 cells
+    // round this one. The fourth has zero weight, so changing the nearest set is continuous.
+    // The inner nine are asked first: a site keeps a tenth of a cell from its cell's edge, so
+    // none of the outer ring is nearer than 1.1 plus the way to this cell's own edge, and the
+    // seven of the ring on this side are asked only when the fourth is farther than that. The
+    // nine on the far side were never among the four in sixty million random cases.
+#define CB_SITE(X,Y) {vec2 id=base+vec2(X,Y);\
+        vec2 delta=p-(id+vec2(0.5)+(cbHash(id,salt).xy-vec2(0.5))*0.8);float q=dot(delta,delta);\
+        if(q<distances.x) { distances=vec4(q,distances.xyz);d=c;c=b;b=a;a=id; }\
+        else if(q<distances.y) { distances=vec4(distances.x,q,distances.yz);d=c;c=b;b=id; }\
+        else if(q<distances.z) { distances=vec4(distances.xy,q,distances.z);d=c;c=id; }\
+        else if(q<distances.w) { distances.w=q;d=id; }}
+    CB_SITE(-1.0,-1.0) CB_SITE(0.0,-1.0) CB_SITE(1.0,-1.0)
+    CB_SITE(-1.0, 0.0) CB_SITE(0.0, 0.0) CB_SITE(1.0, 0.0)
+    CB_SITE(-1.0, 1.0) CB_SITE(0.0, 1.0) CB_SITE(1.0, 1.0)
+    vec2 f=p-base,edge=min(f,1.0-f);
+    float ring=1.1+min(edge.x,edge.y);
+    if(distances.w>ring*ring) {
+        vec2 o=vec2(f.x<0.5?-2.0:2.0,f.y<0.5?-2.0:2.0);
+        CB_SITE(o.x,-1.0) CB_SITE(o.x,0.0) CB_SITE(o.x,1.0)
+        CB_SITE(-1.0,o.y) CB_SITE(0.0,o.y) CB_SITE(1.0,o.y) CB_SITE(o.x,o.y)
     }
     vec3 w=max(vec3(distances.w)-distances.xyz,vec3(0));
     w/=max(max(w.x,max(w.y,w.z)),0.0000001);

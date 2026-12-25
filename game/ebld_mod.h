@@ -3265,6 +3265,7 @@ struct EbldAsyncJob {
     std::vector<unsigned char> livery[LIVERY_COUNT];
     long liveryPx[LIVERY_COUNT] = {};
     double ms = 0.0;
+    bool ahead = false;                         /* one of ebld_ahead.h's, joined and not polled */
 };
 static SDL_Thread* g_ebldAsyncThread = NULL;
 static SDL_atomic_t g_ebldAsyncDone;
@@ -3325,7 +3326,7 @@ static int SDLCALL ebld_async_run(void* data)
         for (int c = 0; c < LIVERY_COUNT; c++) std::vector<unsigned char>().swap(J.livery[c]);
     }
     J.ms = (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency();
-    SDL_AtomicSet(&g_ebldAsyncDone, 1);
+    if (!J.ahead) SDL_AtomicSet(&g_ebldAsyncDone, 1);
     return 0;
 }
 /* The job, once the worker is done with it: joined, or NULL while it still runs (or there
@@ -3357,8 +3358,10 @@ static bool ebld_async_matches(const EbldAsyncJob* J, const EbldModel& M, size_t
 }
 /* ebld_resident_load's hand on the worker's results for texture t of M: the finished job
    if it is that texture's, taken out of the slot (the caller deletes it), NULL otherwise. */
+static EbldAsyncJob* ebld_ahead_take(const EbldModel& M, size_t t);   /* ebld_ahead.h */
 static EbldAsyncJob* ebld_async_take(const EbldModel& M, size_t t)
 {
+    if (EbldAsyncJob* ready = ebld_ahead_take(M, t)) return ready;
     EbldAsyncJob* J = ebld_async_finished();
     if (!ebld_async_matches(J, M, t)) return NULL;
     g_ebldAsyncJob = NULL;

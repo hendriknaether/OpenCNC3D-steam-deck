@@ -883,18 +883,30 @@ static bool water_painted_cut_td(void)
 {
     return !water_src_ra() && terrain_atlas_index()==g_pack.terrainTexEnh && water_coast_mask_bank();
 }
+/* Where a slot stands in its theater's table, -1 when nowhere. Asked for every cell in view by
+   several passes a frame, and a walk down the whole table each time: the place is remembered,
+   and looked at before it is believed. What the slot MEANS is not remembered, because the
+   coast coverage that decides it is loaded later than the first question. */
+static int water_slot_at(const TtSlot* tab,int n,int slot)
+{
+    static std::vector<int> at;static const TtSlot* atTab=NULL;
+    if(slot>=0&&slot<65536) {
+        if(atTab!=tab||at.empty()){at.assign(65536,-1);atTab=tab;}
+        if(at[slot]>=0&&at[slot]<n&&tab[at[slot]].slot==slot)return at[slot];
+    }
+    for(int i=0;i<n;i++)if(tab[i].slot==slot){if(slot>=0&&slot<65536)at[slot]=i;return i;}
+    return -1;
+}
 static bool water_cell_wet(const PackCell& c)
 {
     if(c.holes)return true;
     if(!water_painted_cut_td())return false;
-    int n=0;const TtSlot* tab=tt_table(g_pack.theater,&n);const int slot=ts_slot_of_cell(c,n);
-    for(int i=0;i<n;i++)if(tab[i].slot==slot) {
-        const int t=tab[i].tmpl;
-        if(coast_mask_tile_wet(t,tab[i].icon,0))return true;
-        if(strcmp(g_pack.theater,"TEMPERAT"))return false;
-        return (t>=1&&t<=12)||(t>=51&&t<=52)||(t>=75&&t<=77)||(t>=88&&t<=92)||(t>=136&&t<=172)||(t>=186&&t<=187);
-    }
-    return false;
+    int n=0;const TtSlot* tab=tt_table(g_pack.theater,&n);const int i=water_slot_at(tab,n,ts_slot_of_cell(c,n));
+    if(i<0)return false;
+    const int t=tab[i].tmpl;
+    if(coast_mask_tile_wet(t,tab[i].icon,0))return true;
+    if(strcmp(g_pack.theater,"TEMPERAT"))return false;
+    return (t>=1&&t<=12)||(t>=51&&t<=52)||(t>=75&&t<=77)||(t>=88&&t<=92)||(t>=136&&t<=172)||(t>=186&&t<=187);
 }
 
 static GLuint water_coast_atlas_gl(int ai);

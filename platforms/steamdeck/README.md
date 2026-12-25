@@ -72,14 +72,15 @@ them off):
   leaves black pixels off;
 - gives the buildings' damage textures four times the room to be loaded ahead (up to 1 GB),
   so the first hit on a kind of building does not stop the game. Loading a mission with a
-  full base takes about two seconds longer for it.
+  full base takes about a second and a half longer for it;
+- unpacks those textures on up to six threads while a mission loads.
 
-A frame takes about 21 ms with every effect on, and about 27 ms (37 a second) with a full
-base on screen. Set the frame limit in the Deck's quick access menu to 45: that is an even
-pace on the 90 Hz panel, where 50 is not. A full base does not reach 45; 30 is the even pace
-that holds there too, and it spares the battery. The Deck is held back by its 15 watts, which the
-processor and the graphics share, so fewer effects gain little. `bash live.sh NAME CFG` from
-`tests/deck` measures it.
+A frame takes about 13 ms with every effect on early in a mission, and about 24 ms (41 a
+second) with a full base on screen. Set the frame limit in the Deck's quick access menu to 45:
+that is an even pace on the 90 Hz panel, where 50 is not. A full base does not quite reach 45;
+30 is the even pace that holds there too, and it spares the battery. The Deck is held back by
+its 15 watts, which the processor and the graphics share, so fewer effects gain little.
+`bash live.sh NAME CFG` from `tests/deck` measures it.
 
 ## HDR
 

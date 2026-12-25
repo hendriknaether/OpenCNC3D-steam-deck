@@ -367,7 +367,9 @@ static const FxRT* atmosphere_apply(const FxRT* source, int w, int h)
     float tibFog;
     tibglow_reach(&reach.tibLight, &tibFog);
     fx_rt_bind(&g_airVolume);
+    seen_begin(&g_airVolume, 0.0f);
     light_tiles_draw(volumeProg, vw, vh, g_fxVP, g_fxInvVP, g_fxCamPos, reach);
+    seen_end();
     tibglow_light_unbind();
     if (useShafts) shafts_unbind();
 
@@ -380,7 +382,10 @@ static const FxRT* atmosphere_apply(const FxRT* source, int w, int h)
     fx_set2f(compositeProg, "uVolumeSize", (float)vw, (float)vh);
     glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, g_airVolume.tex);
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, source->tex);
-    fx_rt_bind(&g_airResult); fx_fullscreen_quad();
+    fx_rt_bind(&g_airResult);
+    seen_begin(&g_airResult, 0.0f);
+    fx_fullscreen_quad();
+    seen_end();
     fx_glUseProgram(0);
     for (int unit = 3; unit >= 1; unit--) {
         glActiveTexture(GL_TEXTURE0+unit); glBindTexture(GL_TEXTURE_2D, 0); glDisable(GL_TEXTURE_2D);

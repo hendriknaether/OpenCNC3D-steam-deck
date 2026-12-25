@@ -1,15 +1,20 @@
 /* ====================================================================================
  *  deck_mod.h -- what the game does differently on a Steam Deck.
  *
- *  MEASURED on a Deck OLED (GDI mission 10, 1280x800, everything on): 21 ms a frame, and 27
- *  with a full base on screen (37 before light_tiles.h and the marking pass of
- *  screen_reflections_post.h). The processor and the graphics share fifteen watts and are
- *  both held back by that, so the usual remedies do nothing: Mesa's own thread
- *  (mesa_glthread) is already on, a 2048 shadow map with less occlusion saved 0.3 ms, -O3
- *  nothing, and posing soldiers on the card nothing. Posing trees there
- *  (OPENCNC3D_MESH_WIND_GPU=1) must stay off: this driver draws the tree shadows wrong
- *  unless every pose is flushed, and flushed it is no faster. So the picture stays whole,
- *  and:
+ *  MEASURED on a Deck OLED (GDI mission 10, 1280x800, everything on, no frame limit): 13 ms
+ *  a frame at the start of the mission and 24 with a full base on screen. It was 22 and 27
+ *  before seen_mask.h, gtao_fast.h, the shorter ground shader (clear_blend.h), the trees'
+ *  wind in AVX2 (mesh_wind_avx.h) and the arrays below, and 37 with the base before
+ *  light_tiles.h and the marking pass of screen_reflections_post.h. Those are for every
+ *  machine; only the arrays, the wind and the threads that load (ebld_ahead.h) are the Deck's.
+ *
+ *  With a base the drawing thread and the graphics chip are both busy nearly all the time,
+ *  and they share fifteen watts, so work moved to an idle core is not free and the usual
+ *  remedies do little: Mesa's own thread (mesa_glthread) is already on, a 2048 shadow map
+ *  with less occlusion saved 0.3 ms, -O3 nothing, and posing soldiers on the card nothing.
+ *  Posing trees there (OPENCNC3D_MESH_WIND_GPU=1) must stay off: this driver draws the tree
+ *  shadows wrong unless every pose is flushed, and flushed it is no faster. So the picture
+ *  stays whole, and:
  *
  *    VERTICAL SYNC ON, on the first run (no settings file yet), for the lighter scenes that
  *    would otherwise draw frames nobody sees. It does not even out the slower ones: that is
@@ -66,6 +71,17 @@ static int deck_running(void)
 static unsigned deck_prepare_room(void)
 {
     return deck_running() ? 4u : 1u;
+}
+
+/* The shroud, the ground's mottling and the tiberium's cracks handed over as arrays and not
+   vertex by vertex (overlay_arrays.h, where it made no odds on the machines it was tried on).
+   Here the thread that draws is slow enough for the calls to count: 24.6 ms a frame became
+   23.8 with a full base, in each of three alternating pairs. OPENCNC3D_DECK_ARRAYS=0: off. */
+static int deck_overlay_arrays(void)
+{
+    static int on = -1;
+    if (on < 0) { const char* v = getenv("OPENCNC3D_DECK_ARRAYS"); on = deck_running() && !(v && *v == '0'); }
+    return on;
 }
 
 #endif

@@ -12133,6 +12133,9 @@ static void draw_clear_blend_td(bool tinted)
         c.height[2] = terrain_cell_corner_y(x,z,x + 1, z + 1);
         c.height[3] = terrain_cell_corner_y(x,z,x, z + 1);
         terrain_cell_light(source, tinted, c.light, c.tint);
+        /* under the whole shroud the light is nought, and the ground already drawn is black */
+        if (c.light[0] == 0.0f && c.light[1] == 0.0f && c.light[2] == 0.0f && c.light[3] == 0.0f
+            && clear_blend_skip_dark()) continue;
         visible.push_back(c);
     }
     clear_blend_draw(visible, tinted);
@@ -15884,6 +15887,7 @@ static bool mesh_wind_unique_prepare(const PackMesh& mesh,size_t first,size_t la
     } catch(const std::bad_alloc&) {return false;}
 }
 
+#include "mesh_wind_avx.h"
 static bool mesh_wind_unique_positions(const MeshWindUniquePrepared& prepared,size_t count,
         float cx,float cz,float rc,float rs,float ground,float ylift,
         float swayLean,float swayA1,float swayB1,float swayA2,float swayB2,
@@ -15896,7 +15900,7 @@ static bool mesh_wind_unique_positions(const MeshWindUniquePrepared& prepared,si
     try {
         if(g_meshGeometryUpload.capacity()<count*3)std::vector<float>(count*3).swap(g_meshGeometryUpload);
         else g_meshGeometryUpload.resize(count*3);
-        const size_t uniqueFloats=prepared.unique.size()*3;
+        const size_t uniqueFloats=(prepared.unique.size()+7)/8*32;   /* four a corner, in eights: mesh_wind_avx */
         if(g_meshWindUniqueUpload.capacity()<uniqueFloats)
             std::vector<float>(uniqueFloats).swap(g_meshWindUniqueUpload);
         else g_meshWindUniqueUpload.resize(uniqueFloats);
@@ -15906,6 +15910,15 @@ static bool mesh_wind_unique_positions(const MeshWindUniquePrepared& prepared,si
     const float flutterScale=0.007f*g_fx.tree3d_flutter/0.07143f;
     const float fillY=g_meshFillY;
     float* const uniquePositions=g_meshWindUniqueUpload.data();
+#if defined(__AVX2__)
+    if(mesh_wind_avx_on()) {
+        const MeshWindAvxArgs args={cx,cz,rc,rs,ground,ylift,swayLean,swayA1,swayB1,swayA2,swayB2,
+                                    windX,windZ,flutterScale,fillY,extraMat};
+        mesh_wind_avx(prepared.unique.data(),prepared.unique.size(),args,uniquePositions,low,high);
+        mesh_wind_avx_gather(uniquePositions,prepared.corners.data(),count,g_meshGeometryUpload.data());
+        return true;
+    }
+#endif
     for(size_t i=0;i<prepared.unique.size();i++) {
         const MeshWindUniqueInput& input=prepared.unique[i];
         const float ybias=0.0f,snx=0.0f,snz=0.0f;
@@ -36918,6 +36931,7 @@ static void draw_frame(int fbw, int fbh)
        registered in known-gap notes. */
     fx_taa_overlays_end();
     effects_lab_draw(fbw,fbh,0);
+    eh_bar_covers(fbw, fbh);
     fx_world_end();
     fprof_mark("post chain");
 
