@@ -48,7 +48,9 @@ void pad_mission_end(void);
 int  pad_take(PadCommand* out);             /* 1 while there is one                       */
 int  pad_active(void);                      /* the controller was used last               */
 void pad_camera(float* x, float* y);        /* -1..1 each                                 */
-int  pad_box(float* x, float* y, float* half);  /* 1 while a box is growing               */
+float pad_frame(void);                      /* the frame's half height, in window points,
+                                               a growing box's too; 0 when it is small    */
+void pad_frame_reset(void);                 /* something was selected: small again        */
 int  pad_wheel(int* slice);                 /* the open wheel, PADW_* (pad_core.h), or 0  */
 void pad_wheel_close(void);
 

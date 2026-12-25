@@ -1588,6 +1588,7 @@ static void dos2d_scene(int fbw, int fbh)
         glDisable(GL_ALPHA_TEST);
         end_overlay();
     }
+    if (!g_optOpen && !g_gameOver.valid) pad_draw_frame(fbw,fbh);
     if (!g_optOpen && !g_gameOver.valid) draw_cursor_top(fbw,fbh,false,0.0f,true);
     gmw_frame(fbw,fbh);
     fxp_draw_stats(fbw,fbh);

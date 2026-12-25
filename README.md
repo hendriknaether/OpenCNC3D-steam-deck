@@ -7,9 +7,10 @@ fan project, not affiliated with or endorsed by Electronic Arts or Nintendo.
 
 ## What this fork adds
 
-- **Controller support**, on every platform: a stick-driven pointer, a growing selection box,
-  unit groups on the D-pad, and hold-to-open wheels for orders (L2) and building (R1). On the
-  Deck, the right trackpad is a mouse and the left one a slower mouse for exact aiming.
+- **Controller support**, on every platform: a selection frame instead of an arrow. Small, it
+  shows what A would do to the unit it closes round; large, it lights up everyone it would
+  select. Unit groups on the D-pad, and hold-to-open wheels for orders (L2) and building (R1).
+  On the Deck, the right trackpad is a mouse and the left one a slower mouse for exact aiming.
 - **A native Steam Deck build**, without Proton. It starts full screen at 1280x800 with
   vertical sync.
 - **HDR10 in Gaming Mode** on the Deck OLED, with three colour looks: accurate, wide and vivid.

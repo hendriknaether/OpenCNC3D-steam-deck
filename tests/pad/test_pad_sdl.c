@@ -73,7 +73,7 @@ int main(void)
     button(9, 0); button(3, 0); frames(2); CHECK(!(SDL_GetModState() & KMOD_SHIFT));
     clear(); axis(3, -1); frames(2); { float cx, cy; pad_camera(&cx, &cy); CHECK(cy < -0.9f); } axis(3, 0); frames(2);
     clear(); axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 1); frames(100);
-    { float bx, by, h; CHECK(pad_box(&bx, &by, &h) && h > 0); }
+    CHECK(pad_frame() > 0);
     axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -1); frames(2);
     CHECK(nc == 1 && cmd[0].what == PADA_BOX_DONE && cmd[0].size > 0 && n == 0);
 
@@ -84,6 +84,16 @@ int main(void)
     CHECK(nc == 1 && cmd[0].what == PADA_ORDER_PICK && cmd[0].arg == 0 && cmd[0].x == 300 && !pad_wheel(NULL));
     clear(); button(10, 1); frames(3); CHECK(pad_wheel(NULL) == PADW_BUILD); pad_wheel_close(); frames(3);
     CHECK(!pad_wheel(NULL)); button(10, 0); frames(2); CHECK(nc == 0 && n == 0);
+
+    /* the frame's keys are the controller's in a mission and the menu's own outside one */
+    memset(&e, 0, sizeof e); e.type = SDL_KEYDOWN; e.key.keysym.sym = SDLK_PAGEUP;
+    clear(); SDL_PushEvent(&e); frames(20); CHECK(count(SDL_KEYDOWN) == 0 && pad_frame() > 0);
+    e.type = SDL_KEYUP; SDL_PushEvent(&e); frames(2); CHECK(count(SDL_KEYUP) == 0);
+    { float was = pad_frame(); frames(5); CHECK(pad_frame() == was); }
+    clear(); button(0, 1); frames(4); button(0, 0); frames(2);
+    CHECK(nc == 1 && cmd[0].what == PADA_BOX_DONE && n == 0); pad_frame_reset(); frames(2); CHECK(pad_frame() == 0);
+    mission = 0; frames(3); clear(); e.type = SDL_KEYDOWN; SDL_PushEvent(&e); frames(2); CHECK(count(SDL_KEYDOWN) == 1);
+    e.type = SDL_KEYUP; SDL_PushEvent(&e); frames(2); CHECK(count(SDL_KEYUP) == 1); mission = 1; frames(3);
 
     /* a hand on the mouse takes over */
     SDL_Delay(150); memset(&e, 0, sizeof e); e.type = SDL_MOUSEMOTION; e.motion.x = 50; e.motion.y = 60;

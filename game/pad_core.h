@@ -21,6 +21,7 @@ enum {
     PADB_VIEW = 1 << 4, PADB_MENU = 1 << 5, PADB_L3 = 1 << 6, PADB_R3 = 1 << 7,
     PADB_L1 = 1 << 8, PADB_R1 = 1 << 9,
     PADB_UP = 1 << 10, PADB_RIGHT = 1 << 11, PADB_DOWN = 1 << 12, PADB_LEFT = 1 << 13,
+    PADB_GROW = 1 << 14, PADB_SHRINK = 1 << 15,     /* the frame's, on spare buttons      */
     /* made here from the triggers and A, never sent in */
     PADB_PRIMARY = 1 << 16, PADB_ORDER = 1 << 17
 };
@@ -65,6 +66,7 @@ typedef struct PadOut {
     float dx, dy;                   /* pointer travel this step                           */
     float camx, camy;               /* camera push, -1..1                                 */
     float box;                      /* the growing box's half height, 0 when there is none */
+    float frame;                    /* the frame's, 0 when it is small                    */
     int   wheel, slice;             /* the open wheel (PADW_*), what it points at or -1   */
     int   count;
     PadAct act[PAD_MAX_ACTS];
@@ -85,6 +87,9 @@ typedef struct PadTune {
     float double_dist;      /* and the furthest travel, in window heights                 */
     float box_min, box_max; /* the box's half height, in window heights                   */
     float box_secs;         /* time to grow from one to the other                         */
+    float frame_rate;       /* L1 and the stick, or a held button: e-folds a second       */
+    float frame_step;       /* and what one press of the button does at once              */
+    float frame_first;      /* the size View brings before there was another              */
     double rep_first, rep_next;     /* the menu arrows' repeat                            */
     float wheel_on, wheel_off;      /* tilt at which a slice is pointed at, and let go    */
     float wheel_stay;               /* radians past its edge a slice keeps the stick      */
@@ -98,6 +103,7 @@ static PadTune pad_tune_default(void)
     t.trig_on = 0.50f; t.trig_off = 0.35f;
     t.hold_ms = 280.0; t.save_ms = 600.0; t.double_ms = 350.0; t.double_dist = 0.05f;
     t.box_min = 0.05f; t.box_max = 0.42f; t.box_secs = 1.3f;
+    t.frame_rate = 1.9f; t.frame_step = 1.3f; t.frame_first = 0.16f;
     t.rep_first = 400.0; t.rep_next = 120.0;
     t.wheel_on = 0.55f; t.wheel_off = 0.35f; t.wheel_stay = 0.10f; t.wheel_ms = 220.0;
     return t;
@@ -126,6 +132,8 @@ typedef struct PadCore {
     int      wheel, slice;  /* PadOut's                                                   */
     double   slice_at;      /* when the stick last pointed at it                          */
     int      used;          /* something was built already: letting go only closes        */
+    float    frame, last;   /* the frame's half height in window heights, 0 small; and the
+                               size View goes back to                                     */
     int      quiet;         /* 1 left stick, 2 right: dead until back in the middle       */
 } PadCore;
 
@@ -168,6 +176,22 @@ static float pad_box_size(const PadCore* c, const PadEnv* e)
     if (k < 0.0f) k = 0.0f;
     if (k > 1.0f) k = 1.0f;
     return (c->tune.box_min + (c->tune.box_max - c->tune.box_min) * k) * e->height;
+}
+
+/* THE FRAME'S SIZE keeps until something is selected (pad_frame_small) or View is pressed.
+   Below its least size it is small, which is a pointer and not a box. */
+static void pad_frame_scale(PadCore* c, float by)
+{
+    const float was = c->frame;
+    if (was <= 0.0f && by <= 1.0f) return;
+    c->frame = was > 0.0f ? was * by : c->tune.box_min * by;
+    if (c->frame > c->tune.box_max) c->frame = c->tune.box_max;
+    if (c->frame < c->tune.box_min) c->frame = 0.0f;
+}
+static void pad_frame_small(PadCore* c)
+{
+    if (c->frame > 0.0f) c->last = c->frame;
+    c->frame = 0.0f;
 }
 
 /* A wheel closes. What is held, buttons and sticks, was meant for the wheel and is dead
@@ -342,7 +366,8 @@ static void pad_core_step(PadCore* c, const PadIn* in, const PadEnv* e, PadOut* 
             c->boxing = c->pend = 0;
             c->mute |= b & (PADB_PRIMARY | PADB_A);
             c->prev &= ~(unsigned)(PADB_PRIMARY | PADB_A);
-        } else if (e->mission) pad_emit(o, PADA_RCLICK, 0, 0.0f);
+        } else if (e->mission && e->field && c->frame > 0.0f) pad_frame_small(c);  /* that first */
+        else if (e->mission) pad_emit(o, PADA_RCLICK, 0, 0.0f);
         else pad_emit(o, PADA_ESCAPE, 0, 0.0f);
     }
 
@@ -355,9 +380,15 @@ static void pad_core_step(PadCore* c, const PadIn* in, const PadEnv* e, PadOut* 
         c->pend = 0;
         c->boxing = 1;
         c->box_at = e->now;
+        if (c->frame > c->tune.box_min)         /* a large frame grows on from where it is */
+            c->box_at -= 1000.0 * c->tune.box_secs * (c->frame - c->tune.box_min)
+                       / (c->tune.box_max - c->tune.box_min);
     }
     if (up & PADB_PRIMARY) {
-        if (c->pend) pad_emit(o, PADA_TAP, pad_click_count(c, e), 0.0f);
+        if (c->pend && c->frame > 0.0f) {       /* a large frame selects and never orders */
+            pad_emit(o, PADA_BOX_DONE, 0, c->frame * e->height);
+            c->tap_at = -1e9;
+        } else if (c->pend) pad_emit(o, PADA_TAP, pad_click_count(c, e), 0.0f);
         else if (c->boxing) pad_emit(o, PADA_BOX_DONE, 0, pad_box_size(c, e));
         else if (c->ldown) pad_emit(o, PADA_LUP, c->tap_n, 0.0f);
         c->pend = c->boxing = c->ldown = 0;
@@ -367,8 +398,21 @@ static void pad_core_step(PadCore* c, const PadIn* in, const PadEnv* e, PadOut* 
     if (down & PADB_MENU) pad_emit(o, e->mission ? PADA_ESCAPE : PADA_ENTER, 0, 0.0f);
 
     if (e->mission) {
-        o->camx = sx;
-        o->camy = sy;
+        /* THE FRAME. L1 is "more", so with it held the right stick is the frame's and the
+           camera stands still; up is larger, as it is on a zoom. */
+        const float dir = b & PADB_L1 ? -sy : 0.0f;
+        const float held = (b & PADB_GROW ? 1.0f : 0.0f) - (b & PADB_SHRINK ? 1.0f : 0.0f);
+        if (!c->boxing) {
+            if (down & PADB_GROW)   pad_frame_scale(c, c->tune.frame_step);
+            if (down & PADB_SHRINK) pad_frame_scale(c, 1.0f / c->tune.frame_step);
+            if (dir + held != 0.0f) pad_frame_scale(c, expf((dir + held) * c->tune.frame_rate * e->dt));
+            if (down & PADB_VIEW) {
+                if (c->frame > 0.0f) pad_frame_small(c);
+                else c->frame = c->last > 0.0f ? c->last : c->tune.frame_first;
+            }
+        }
+        o->frame = c->frame * e->height;
+        if (!(b & PADB_L1)) { o->camx = sx; o->camy = sy; }
         if (down & PADB_X)  pad_emit(o, PADA_ATTACK_MOVE, 0, 0.0f);
         if (down & PADB_Y)  pad_emit(o, PADA_SELECT_VIEW, 0, 0.0f);
         if (down & PADB_L3) pad_emit(o, PADA_CENTRE, 0, 0.0f);

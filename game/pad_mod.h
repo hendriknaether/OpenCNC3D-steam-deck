@@ -3,9 +3,11 @@
  *  game_loop, so it can use the picker, the selection and the camera as they are.
  *
  *  pad_input.c turns A and B into ordinary clicks, which take the ordinary path. What is
- *  here is what a mouse has no word for: help with aiming, the growing selection box, and
- *  the buttons that are commands.
+ *  here is what a mouse has no word for: help with aiming, the selection frame, and the
+ *  buttons that are commands.
  * ==================================================================================== */
+
+#include "pad_frame.h"
 
 /* Does the pointer stand on open battlefield, with no mode waiting for its click? */
 static bool pad_on_map(float c, float r, int w, int h)
@@ -36,6 +38,7 @@ static bool pad_aim(float c, float r, int w, int h, bool add, float* ac, float* 
             && BrainProbe(px, py) == CUR_ACTION_ATTACK;
     };
     *snap = false;
+    g_pf.aimed = false;
     const PickInfo exact = pick_at(c, r, w, h);
     if (exact.index >= 0 && exact.index < (int)g_objects.size()
         && g_objects[exact.index].kind != K_TERRAIN && visible(g_objects[exact.index]))
@@ -57,6 +60,8 @@ static bool pad_aim(float c, float r, int w, int h, bool add, float* ac, float* 
         best = d;
         *ac = sc; *ar = sr;
         *snap = true;
+        g_pf.aimed = true;
+        g_pf.own = own; g_pf.kind = (int)o.kind; g_pf.id = o.id;
     }
     return *snap;
 }
@@ -67,6 +72,7 @@ static bool pad_aim(float c, float r, int w, int h, bool add, float* ac, float* 
    mini-game has the input: the controller then behaves as it does in a menu. */
 static void pad_before_events(bool live, int w, int h, float sx, float sy)
 {
+    g_pf.live = g_pf.aimed = false;
     if (!live) return;
     PadMission m;
     memset(&m, 0, sizeof m);
@@ -76,7 +82,7 @@ static void pad_before_events(bool live, int w, int h, float sx, float sy)
     const float c = (float)x * sx, r = (float)y * sy;
     m.field = pad_on_map(c, r, w, h) && !click_mode_active();
     /* a hand on the mouse gets no help and pays for none */
-    if (pad_active() && (m.field || g_amArmed) && pad_on_map(c, r, w, h)) {
+    if (pad_active() && (pad_frame() <= 0.0f || click_mode_active()) && (m.field || g_amArmed) && pad_on_map(c, r, w, h)) {
         float ac = c, ar = r;
         bool snap = false;
         if (pad_aim(c, r, w, h, (pad_get_mod_state() & KMOD_SHIFT) != 0, &ac, &ar, &snap))
@@ -90,19 +96,9 @@ static void pad_before_events(bool live, int w, int h, float sx, float sy)
     pad_mission_begin(&m);
 }
 
-/* A box this far from its middle, wider than high as the battlefield is. */
-static void pad_box_corners(float c, float r, float half, int w, int h, float out[4])
-{
-    out[0] = c - half * 1.5f; out[1] = r - half;
-    out[2] = c + half * 1.5f; out[3] = r + half;
-    band_clamp_pointer(&out[0], &out[1], w, h);
-    band_clamp_pointer(&out[2], &out[3], w, h);
-}
-
 /* And after it has read them. */
-static void pad_after_events(bool sim_over, int w, int h, float sx, float sy)
+static void pad_after_events(bool sim_over, bool live, int w, int h, float sx, float sy)
 {
-    static bool s_boxDrawn = false;
     static int s_wheelWas = 0;
     PadCommand k;
     const int wheel = sim_over ? 0 : pad_wheel(NULL);
@@ -120,7 +116,7 @@ static void pad_after_events(bool sim_over, int w, int h, float sx, float sy)
         switch (k.what) {
         case PADA_SELECT_VIEW:
             if (add) ui_band_select(0.0f, 0.0f, sb_tactical_right(w, h), (float)h, w, h, true);
-            else     ui_select_view(w, h);
+            else     { ui_select_view(w, h); pad_frame_reset(); }
             break;
         case PADA_ATTACK_MOVE:
             /* ONE PRESS IS THE WHOLE ORDER, to where the pointer is. Off the map there is
@@ -138,7 +134,7 @@ static void pad_after_events(bool sim_over, int w, int h, float sx, float sy)
                 set_zoom(g_zoom < (ZOOM_MIN + zoom_max_now()) * 0.5f ? zoom_max_now() : ZOOM_MIN);
             clamp_camera(w, h);
             break;
-        case PADA_GROUP_RECALL: ui_group(k.arg, add ? 1 : 0, w, h); break;
+        case PADA_GROUP_RECALL: ui_group(k.arg, add ? 1 : 0, w, h); if (!add) pad_frame_reset(); break;
         case PADA_GROUP_JUMP:   ui_group(k.arg, 3, w, h); break;
         case PADA_GROUP_SAVE:
             /* saving nothing would empty the group, which no hold ever means */
@@ -146,7 +142,9 @@ static void pad_after_events(bool sim_over, int w, int h, float sx, float sy)
             break;
         case PADA_BOX_DONE:
             pad_box_corners(c, r, k.size * sy, w, h, b);
-            ui_band_select(b[0], b[1], b[2], b[3], w, h, add);
+            /* nothing inside: the selection stays and so does the frame. Adding with L1
+               keeps it too, for the next lot. */
+            if (ui_band_select(b[0], b[1], b[2], b[3], w, h, add) > 0 && !add) pad_frame_reset();
             break;
         case PADA_ORDER_PICK:   pw_order(k.arg, c, r, add, w, h); break;
         case PADA_BUILD_PICK:   pw_build(k.arg, false); break;
@@ -155,15 +153,50 @@ static void pad_after_events(bool sim_over, int w, int h, float sx, float sy)
         default: break;
         }
     }
-    /* The box is drawn as the mouse's band is, but pinned to the pointer, not the ground. */
-    float x, y, half;
-    if (!sim_over && pad_box(&x, &y, &half)) {
-        float b[4];
-        pad_box_corners(x * sx, y * sy, half * sy, w, h, b);
-        g_bandAnchored = false;
-        g_bandOn = g_bandHeld = s_boxDrawn = true;
-        g_bandC0 = b[0]; g_bandR0 = b[1]; g_bandC1 = b[2]; g_bandR1 = b[3];
-    } else if (s_boxDrawn) {
-        g_bandOn = g_bandHeld = s_boxDrawn = false;
+    g_pf.live = live && !sim_over && pad_active();
+    /* an armed verb is placed by a click, whatever size the frame has */
+    g_pf.half = click_mode_active() ? 0.0f : pad_frame() * sy;
+}
+
+/* padframe C R HALF | at TYPE N HALF [DC DR] | take | off -- the frame as a controller would
+   have it, with the pointer at screen pixel C,R, or DC,DR pixels beside the N-th object of a
+   type, and HALF pixels to its top (0: small, with the aim help). take selects what it
+   holds. PADFRAME| says what it would do. */
+static void pad_frame_script(const char* arg, int w, int h)
+{
+    static const char* const NAME[] = { "idle", "select", "move", "attack", "no", "game" };
+    float c, r, half = 0.0f, ac, ar, b[4];
+    bool snap = false;
+    if (!strncmp(arg, "off", 3)) { g_pf.live = false; return; }
+    if (!strncmp(arg, "take", 4)) {
+        pad_box_corners(g_mouseScrC, g_mouseScrR, g_pf.half, w, h, b);
+        printf("PADFRAME|took=%d|selection=%d\n", ui_band_select(b[0], b[1], b[2], b[3], w, h, false), g_selCount);
+        g_pf.half = 0.0f;
+        return;
     }
+    char type[32];
+    int nth = 0;
+    float dc = 0.0f, dr = 0.0f;
+    if (sscanf(arg, "at %31s %d %f %f %f", type, &nth, &half, &dc, &dr) >= 2) {
+        const int i = find_object(type, nth);
+        const ScreenPoly s = i >= 0 ? object_screen_poly(g_objects[i], w, h, false) : ScreenPoly();
+        if (i < 0 || !s.ok) { printf("PADFRAME|%s %d|not on the screen\n", type, nth); g_scriptFails++; return; }
+        poly_centre(s, &c, &r);
+        c += dc; r += dr;
+    } else if (sscanf(arg, "%f %f %f", &c, &r, &half) < 2) {
+        printf("SCRIPT|padframe wants C R HALF, at, take or off\n");
+        g_scriptFails++;
+        return;
+    }
+    g_mouseScrC = ac = c; g_mouseScrR = ar = r;
+    update_cursor(w, h);
+    g_pf.live = true; g_pf.aimed = false; g_pf.half = half; g_pf.at = 0;
+    if (half <= 0.0f) pad_aim(c, r, w, h, false, &ac, &ar, &snap);
+    std::vector<ScreenPoly> in;
+    pad_box_corners(c, r, half, w, h, b);
+    const Uint64 t0 = SDL_GetPerformanceCounter();
+    if (half > 0.0f) pf_inside(b, w, h, false, in);
+    const double ms = 1000.0 * (double)(SDL_GetPerformanceCounter() - t0) / (double)SDL_GetPerformanceFrequency();
+    printf("PADFRAME|ms=%.3f|at=%.0f,%.0f|half=%.0f|on=%d|state=%s|snap=%d|inside=%d\n", ms, c, r, half,
+           pad_frame_on() ? 1 : 0, NAME[pf_state()], snap ? 1 : 0, (int)in.size());
 }

@@ -5,11 +5,12 @@ the Steam Deck. `OPENCNC3D_NO_PAD=1` turns the support off.
 
 | Control | In a mission | In a menu |
 |---|---|---|
-| Left stick | Pointer; at the screen edge it scrolls | Pointer |
-| Right stick | Move the camera | Scroll a list |
-| A or R2 | Tap: select or order. Double tap: all of that type on screen. Hold: growing selection box | Click |
-| B | Cancel a mode, then deselect | Back |
-| X | Attack-move to the pointer; over the sidebar or radar it arms the order instead | |
+| Left stick | Move the selection frame; at the screen edge it scrolls | Pointer |
+| Right stick | Move the camera. With L1 held, up and down: frame larger and smaller | Scroll a list |
+| A or R2 | Small frame, tap: select or order. Double tap: all of that type on screen. Large frame, tap: select what is inside. Hold: the frame grows until you let go | Click |
+| View | Frame small, or back to its last size | |
+| B | Cancel a mode, then a large frame, then deselect | Back |
+| X | Attack-move to the frame; over the sidebar or radar it arms the order instead | |
 | Y | Select everything on screen | |
 | L1 (hold) | Add to the selection; with units selected, queue the order (Enhanced) | |
 | D-pad | Groups 1 to 4. Tap: recall. Double tap: recall and go there. Hold: save | Arrow keys |
@@ -18,11 +19,27 @@ the Steam Deck. `OPENCNC3D_NO_PAD=1` turns the support off.
 | L3 / R3 | Centre on the selection / near or far zoom | |
 | Menu | Game menu | Enter |
 
-View does nothing yet: it is reserved for pause-and-order. In the editor, a rally or a Gun Game mini-game the controller works as it
-does in a menu.
+In the editor, a rally or a Gun Game mini-game the controller works as it does in a menu.
 
-A press beside a unit counts as a press on it: your own units while nothing is selected or
-L1 is held, enemies while something is selected. Mouse and controller can be mixed freely.
+## The selection frame
+
+While the controller is in use a frame takes the arrow's place on the battlefield. A hand on
+the mouse or a trackpad brings the arrow back, and the menus and the sidebar keep it.
+
+**Small**, the frame closes round what A would act on, and its colour says what A would do:
+green selects, white moves, red attacks, a grey cross means it cannot be done. It also closes
+round a unit it only stands beside: your own while nothing is selected or L1 is held, enemies
+while something is selected. For an order that needs more than a colour (enter, deploy, sell,
+repair, a superweapon) the game's own pointer appears.
+
+**Large**, the units A would take light up before you press. Harvesters and MCVs are left out
+of a mixed group, as with the mouse. A large frame never gives an order, and after a selection
+it is small again, so the next A sends the group to one exact spot. With L1 held it adds to
+the selection and keeps its size. If nothing is inside, the selection stays as it is.
+
+Change the size with L1 and the right stick, with R4 and L4 on a Deck (Page Up and Page Down
+on a keyboard, while a controller is connected), or by holding A.
+
 Controller clicks always follow the Classic mouse scheme, whatever the setting.
 
 ## The wheels
@@ -44,8 +61,8 @@ page, and choosing it hands the pointer the building to place. Superweapons are 
 
 `controller_neptune_opencnc3d.vdf` is a Steam Input template. It adds what the game cannot
 see for itself: the right trackpad as a mouse, the left one as a slow mouse for exact aiming
-(both click when pressed; hold the press and slide for a selection box), R4 cancel, R5 attack-move, L4 select all on
-screen, L5 go to base (the H key). The installer copies it to
+(both click when pressed; hold the press and slide for a selection box), R4 and L4 for a larger and a smaller frame,
+R5 attack-move, L5 go to base (the H key). The installer copies it to
 `~/.local/share/Steam/controller_base/templates/`. Restart Steam and choose it under the
 game's controller settings, Templates. A Steam update may remove it; run the installer again.
 

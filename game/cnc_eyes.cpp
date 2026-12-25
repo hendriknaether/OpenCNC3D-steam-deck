@@ -22715,7 +22715,11 @@ static void report_placement(void)
 static void begin_overlay(int fbw, int fbh);
 /* The controller's order and build wheels, pad_wheel.h, included far below. */
 static void pad_draw_wheel(int fbw, int fbh);
+/* And its selection frame, pad_frame.h, which stands in for the pointer on the map. */
+static bool pad_frame_on(void);
+static void pad_draw_frame(int fbw, int fbh);
 static void pad_script(const char* arg, int fbw, int fbh);
+static void pad_frame_script(const char* arg, int fbw, int fbh);
 /* Defined in unitcard_mod.h, included far below: is this point on the unit card, and
    a left press on it. Every ladder that decides what a press or a pointer means asks
    uc_over before it reaches the map, for the same reason it asks sb_over_panel. */
@@ -24455,6 +24459,29 @@ static int ui_left_click(float col, float row, int fbw, int fbh, bool additive)
    the pressed ground now stands, off the view, and the band takes everything between it
    and the pointer (band_track). */
 static void band_clamp_pointer(float* c, float* r, int fbw, int fbh);
+/* Would this box catch this object: drawn, mobile, known to the engine, and with its centre
+   inside (the original's rule: a unit is caught when its own spot is inside the band, not
+   when a corner of its sprite grazes it). The box's corners come in order. */
+static bool band_catches(const SimObject& o, float c0, float r0, float c1, float r1,
+                         int fbw, int fbh, ScreenPoly* s)
+{
+    if (!visible(o)) return false;
+    if (o.kind != K_UNIT && o.kind != K_INFANTRY && o.kind != K_AIRCRAFT && o.kind != K_VESSEL) return false;
+    /* RA's original Select_These admits selectable civilians/scientists
+       with Select(true). Keep that eligibility in the engine; TD retains
+       its existing ownership rule through CNC_Select_Object. */
+    if (o.id < 0 || dll_type_of(o.kind) == UNKNOWN) return false;
+    if (!BrainBandSelect && !selectable_by_player(o)) return false;
+    *s = object_screen_poly(o, fbw, fbh, false);
+    /* no silhouette on this screen (all of it behind the camera, or no shape to
+       project): its box is unset, so it has no centre to be inside anything, as a
+       click's poly_contains already says */
+    if (!s->ok) return false;
+    float sc, sr;
+    poly_centre(*s, &sc, &sr);
+    return !(sc < c0 || sc > c1 || sr < r0 || sr > r1);
+}
+
 static int ui_band_select(float c0, float r0, float c1, float r1,
                           int fbw, int fbh, bool additive)
 {
@@ -24463,28 +24490,10 @@ static int ui_band_select(float c0, float r0, float c1, float r1,
     if (r1 < r0) { const float t = r0; r0 = r1; r1 = t; }
     if (!BrainSelect || !BrainClearSel) { printf("BAND|NO INPUT EXPORTS\n"); return 0; }
 
-    /* the candidates: what is drawn, mobile, known to the engine, and has its centre inside
-       the band (the original's rule: a unit is caught when its own spot is inside the band,
-       not when a corner of its sprite grazes it) */
     std::vector<size_t> cand;
     for (size_t i = 0; i < g_objects.size(); i++) {
-        const SimObject& o = g_objects[i];
-        if (!visible(o)) continue;
-        if (o.kind != K_UNIT && o.kind != K_INFANTRY && o.kind != K_AIRCRAFT && o.kind != K_VESSEL) continue;
-        /* RA's original Select_These admits selectable civilians/scientists
-           with Select(true). Keep that eligibility in the engine; TD retains
-           its existing ownership rule through CNC_Select_Object. */
-        if (o.id < 0 || dll_type_of(o.kind) == UNKNOWN) continue;
-        if (!BrainBandSelect && !selectable_by_player(o)) continue;
-        const ScreenPoly s = object_screen_poly(o, fbw, fbh, false);
-        /* no silhouette on this screen (all of it behind the camera, or no shape to
-           project): its box is unset, so it has no centre to be inside anything, as a
-           click's poly_contains already says */
-        if (!s.ok) continue;
-        float sc, sr;
-        poly_centre(s, &sc, &sr);
-        if (sc < c0 || sc > c1 || sr < r0 || sr > r1) continue;
-        cand.push_back(i);
+        ScreenPoly s;
+        if (band_catches(g_objects[i], c0, r0, c1, r1, fbw, fbh, &s)) cand.push_back(i);
     }
 
     if (!additive) {
@@ -25946,6 +25955,7 @@ static void draw_cursor_top(int fbw, int fbh, bool dialogOpen = false,
     if (!g_cursorOn || g_mouseScrC < 0.0f) return;
     /* RALLY: while racing the pointer is the crosshair (rally_mod.h) */
     if (rly_draw_pointer(fbw, fbh, dialogOpen)) return;
+    if (!dialogOpen && pad_frame_on()) return;
     /* N64 and Enhanced draw the CONSOLE cursor in the world (c3d_draw). DOS
        Classic always draws the original MOUSE.SHP over its 2D map. If the pack
        carries no cursor models at all,
@@ -36968,7 +36978,8 @@ static void draw_frame(int fbw, int fbh)
        Last of the world passes, so it reads over the selection brackets -- but still
        inside the 3D pass, so terrain in front of the picked point occludes it, which is
        what a node in the scene graph does. */
-    if (g_cursorOn && g_cursorOnMap && !eh_power_glyph_is_pointer() && g_mouseScrC >= 0.0f && !g_optOpen) {
+    if (g_cursorOn && g_cursorOnMap && !eh_power_glyph_is_pointer() && g_mouseScrC >= 0.0f && !g_optOpen
+        && !pad_frame_on()) {
         /* Bracketed here rather than inside cursor3d_mod.h so ONE statement covers every
            piece of cursor geometry that module draws -- the body, its flattened shadow,
            the no-entry ring and the screen-edge scroll arrow -- and so the exemption
@@ -37079,6 +37090,7 @@ static void draw_frame(int fbw, int fbh)
     /* THE RUBBER BAND, on the same terms: it stands on the map, so the sidebar, the top
        tabs and the unit card paint over its walls rather than the walls over them. */
     draw_band(fbw, fbh);
+    pad_draw_frame(fbw, fbh);
 
     /* 8b: the sidebar, plus the engine's placement verdict painted on the ground. The
        radar is no longer a separate pass: it is plotted into the sidebar's own 8-bit
@@ -42311,6 +42323,8 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
         ui_guard();
     } else if (!strcmp(cmd, "scatter")) {
         ui_scatter();
+    } else if (!strcmp(cmd, "padframe")) {
+        pad_frame_script(arg, fbw, fbh);
     } else if (!strcmp(cmd, "padwheel")) {
         pad_script(arg, fbw, fbh);
     } else if (!strcmp(cmd, "base")) {
@@ -52037,9 +52051,10 @@ int game_loop(SDL_Window* win, const GameOpts* o)
         }
 
         SDL_Event e;
-        pad_before_events(!g_optOpen && !g_cxOpen && !g_chatEntry && !g_editOn && !g_freeCam
-                          && !ptContained && !sim_over && !fxp_is_open() && !g_gunLaunch.active
-                          && !ga_open() && !rly_owns_input(), dw, dh, mscaleX, mscaleY);
+        const bool padLive = !g_optOpen && !g_cxOpen && !g_chatEntry && !g_editOn && !g_freeCam
+                             && !ptContained && !sim_over && !fxp_is_open() && !g_gunLaunch.active
+                             && !ga_open() && !rly_owns_input();
+        pad_before_events(padLive, dw, dh, mscaleX, mscaleY);
         while (SDL_PollEvent(&e)) {
             drop_gestures_under_modal();
             if ((e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT)
@@ -54047,7 +54062,7 @@ int game_loop(SDL_Window* win, const GameOpts* o)
         }
 
         pad_mission_end();
-        pad_after_events(sim_over, dw, dh, mscaleX, mscaleY);
+        pad_after_events(sim_over, padLive, dw, dh, mscaleX, mscaleY);
         perf_trace_events_end();
         double now = sprobe_now((double)SDL_GetTicks());
         if (g_sprobe.on && g_sprobe.seen == 0 && g_sprobe.mode >= 0

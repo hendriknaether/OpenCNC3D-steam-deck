@@ -74,6 +74,38 @@ static void box(void)
     I.buttons = 0; run(50); CHECK(total() == 1);
     press(PADB_A, 50); CHECK(seen[PADA_TAP] == 1);
 }
+static void frame(void)
+{
+    float a, b;
+    /* a press of the button is a step, holding it goes on, and it stops at both ends */
+    fresh(1, 1); run(10); CHECK(O.frame == 0);
+    press(PADB_GROW, 10); a = O.frame; CHECK(a > 0.05f * 800 && a < 0.08f * 800);
+    I.buttons = PADB_GROW; run(300); b = O.frame; CHECK(b > a * 1.5f); run(4000); CHECK(fabsf(O.frame - 0.42f * 800) < 0.01f);
+    I.buttons = PADB_SHRINK; run(300); CHECK(O.frame > 0 && O.frame < 0.42f * 800); run(4000); CHECK(O.frame == 0);
+    I.buttons = 0; run(10); CHECK(total() == 0);
+    /* View: a first size, back to small, and back to the last one */
+    fresh(1, 1); press(PADB_VIEW, 30); CHECK(fabsf(O.frame - 0.16f * 800) < 0.01f);
+    press(PADB_GROW, 10); a = O.frame; press(PADB_VIEW, 30); CHECK(O.frame == 0);
+    press(PADB_VIEW, 30); CHECK(fabsf(O.frame - a) < 0.01f && total() == 0);
+    /* L1 and the right stick: up is larger, and the camera stands still */
+    fresh(1, 1); I.buttons = PADB_L1; I.ry = -1; run(400); a = O.frame; CHECK(a > 0 && O.camy == 0);
+    I.ry = 0; I.rx = 1; run(100); CHECK(O.frame == a && O.camx == 0);
+    I.rx = 0; I.ry = 1; run(2000); CHECK(O.frame == 0); I.buttons = 0; run(10); CHECK(O.camy > 0.99f && O.frame == 0);
+    /* A with a large frame selects and is never a click, twice as little */
+    fresh(1, 1); press(PADB_VIEW, 30); press(PADB_A, 50); press(PADB_A, 50);
+    CHECK(seen[PADA_BOX_DONE] == 2 && total() == 2 && fabsf(f_of[PADA_BOX_DONE] - 128) < 0.01f);
+    /* something was selected: small, and the very next press is a first click */
+    pad_frame_small(&C); press(PADB_A, 50); CHECK(seen[PADA_TAP] == 1 && arg_of[PADA_TAP] == 1 && O.frame == 0);
+    /* holding A grows on from the size there is, off the field A is an ordinary press */
+    fresh(1, 1); press(PADB_VIEW, 30); I.buttons = PADB_A; run(310); CHECK(O.box >= 128 && O.box < 150);
+    E.field = 0; I.buttons = 0; run(10); seen[PADA_BOX_DONE] = 0; press(PADB_A, 50); CHECK(seen[PADA_LDOWN] == 1 && !seen[PADA_BOX_DONE]);
+    /* B takes a large frame back before it deselects; with an armed verb it is the verb's */
+    fresh(1, 1); press(PADB_VIEW, 30); press(PADB_B, 30); CHECK(O.frame == 0 && total() == 0);
+    press(PADB_B, 30); CHECK(seen[PADA_RCLICK] == 1);
+    fresh(1, 0); press(PADB_VIEW, 30); press(PADB_B, 30); CHECK(O.frame > 0 && seen[PADA_RCLICK] == 1);
+    /* a menu has no frame */
+    fresh(0, 0); press(PADB_VIEW | PADB_GROW, 100); CHECK(O.frame == 0 && total() == 0);
+}
 static void off_the_field(void)
 {
     fresh(1, 0); I.buttons = PADB_A; run(600); CHECK(seen[PADA_LDOWN] == 1 && O.box == 0);
@@ -99,7 +131,7 @@ static void buttons(void)
     press(PADB_L3, 30); CHECK(seen[PADA_CENTRE] == 1);
     press(PADB_R3, 30); CHECK(seen[PADA_ZOOM] == 1);
     press(PADB_MENU, 30); CHECK(seen[PADA_ESCAPE] == 1 && total() == 6);
-    press(PADB_VIEW | PADB_L1 | PADB_R1, 30); CHECK(total() == 6);
+    press(PADB_L1 | PADB_R1, 30); CHECK(total() == 6);
     I.ry = -1; run(10); CHECK(O.camy < -0.99f && O.camx == 0);
 }
 static void menus(void)
@@ -183,7 +215,7 @@ static void build_wheel(void)
 }
 int main(void)
 {
-    stick(); tap_and_double(); trigger(); box(); off_the_field(); groups(); buttons(); menus(); change_of_hands(); order_wheel(); build_wheel();
+    stick(); tap_and_double(); trigger(); box(); frame(); off_the_field(); groups(); buttons(); menus(); change_of_hands(); order_wheel(); build_wheel();
     printf("PADCORE|%s|checks=%d|fails=%d\n", fails ? "FAIL" : "PASS", checks, fails);
     return fails != 0;
 }

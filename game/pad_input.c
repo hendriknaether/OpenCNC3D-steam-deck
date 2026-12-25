@@ -28,7 +28,8 @@ static float      s_x, s_y;             /* the pointer, in window points        
 static int        s_have;               /* and it is known                                */
 static int        s_active;             /* the controller was used last                   */
 static int        s_add;                /* L1                                             */
-static float      s_camx, s_camy, s_box;
+static float      s_camx, s_camy, s_box, s_frame;
+static unsigned   s_keys;               /* the frame's two keys, held                     */
 static int        s_wheel, s_slice = -1;
 static float      s_press_x, s_press_y; /* where the current press would land             */
 static float      s_tap_x, s_tap_y;     /* where the last tap landed                      */
@@ -147,7 +148,7 @@ static void pad_read(PadIn* in)
         t = pad_axis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT);  if (t > in->lt) in->lt = t;
         t = pad_axis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT); if (t > in->rt) in->rt = t;
     }
-    in->buttons |= s_latch;
+    in->buttons |= s_latch | s_keys;
     s_latch = 0;
 }
 
@@ -269,6 +270,7 @@ static void pad_step(void)
         s_core.prev = 0;
         for (i = 0; i < out.count; i++) pad_carry_out(&out.act[i], id);
         s_camx = s_camy = s_box = 0.0f;
+        s_keys = 0;
         s_wheel = 0; s_slice = -1;
         s_add = 0;
         if (pause) pad_push_key(id, SDLK_ESCAPE);
@@ -292,7 +294,7 @@ static void pad_step(void)
     pend = s_core.pend;
     pad_core_step(&s_core, &in, &env, &out);
     s_add = s_mission && (s_core.prev & PADB_L1);
-    s_camx = out.camx; s_camy = out.camy; s_box = out.box;
+    s_camx = out.camx; s_camy = out.camy; s_box = out.box; s_frame = out.frame;
     s_wheel = out.wheel; s_slice = out.slice;
 
     if (s_core.prev || out.dx != 0.0f || out.dy != 0.0f || s_camx != 0.0f || s_camy != 0.0f)
@@ -342,6 +344,20 @@ static int pad_filter(const SDL_Event* e)
     case SDL_MOUSEBUTTONDOWN:
         s_active = 0;
         return 1;
+    case SDL_KEYDOWN: case SDL_KEYUP: {
+        /* THE DECK'S BACK BUTTONS come as keys, for a pad as Steam presents it has no
+           buttons left: Page Up and Page Down are the frame's, in a mission and with a
+           controller there, and nobody else's then. */
+        const unsigned k = e->key.keysym.sym == SDLK_PAGEUP ? PADB_GROW
+                         : e->key.keysym.sym == SDLK_PAGEDOWN ? PADB_SHRINK : 0;
+        int i, pads = 0;
+        if (!k) return 1;
+        for (i = 0; i < PAD_MAX; i++) pads += s_pad[i] != NULL;
+        if (e->type == SDL_KEYUP) { const int mine = (s_keys & k) != 0; s_keys &= ~k; return !mine; }
+        if (!pads || !s_mission) return 1;
+        if (!e->key.repeat) { s_latch |= k; s_keys |= k; }
+        return 0;
+    }
     default:
         return 1;
     }
@@ -392,12 +408,9 @@ int pad_active(void) { return s_active; }
 
 void pad_camera(float* x, float* y) { *x = s_camx; *y = s_camy; }
 
-int pad_box(float* x, float* y, float* half)
-{
-    if (s_box <= 0.0f) return 0;
-    *x = s_x; *y = s_y; *half = s_box;
-    return 1;
-}
+float pad_frame(void) { return s_box > 0.0f ? s_box : s_frame; }
+
+void pad_frame_reset(void) { pad_frame_small(&s_core); s_frame = 0.0f; }
 
 int pad_wheel(int* slice)
 {

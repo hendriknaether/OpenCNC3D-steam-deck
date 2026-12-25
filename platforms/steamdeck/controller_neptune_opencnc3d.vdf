@@ -2,7 +2,7 @@
 {
 	"version"		"3"
 	"title"		"OpenCNC3D"
-	"description"		"Stick or right trackpad moves the pointer, the left trackpad moves it slowly for exact aiming, R2 or A clicks. Hold L2 for orders, R1 to build. R4 cancel, R5 attack-move, L4 select all on screen, L5 go to base."
+	"description"		"Stick or right trackpad moves the pointer, the left trackpad moves it slowly for exact aiming, R2 or A clicks. Hold L2 for orders, R1 to build. R4 and L4 make the selection frame larger and smaller, R5 attack-move, L5 go to base."
 	"controller_type"		"controller_neptune"
 	"group"
 	{
@@ -281,7 +281,7 @@
 					{
 						"bindings"
 						{
-							"binding"		"xinput_button B, Cancel"
+							"binding"		"key_press PAGE_UP, Larger selection frame"
 						}
 					}
 				}
@@ -307,7 +307,7 @@
 					{
 						"bindings"
 						{
-							"binding"		"xinput_button Y, Select all on screen"
+							"binding"		"key_press PAGE_DOWN, Smaller selection frame"
 						}
 					}
 				}
