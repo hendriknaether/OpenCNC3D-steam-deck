@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Install OpenCNC3D
+Comment=Installs the game for this user and adds it to Steam
+Exec=sh -c "cd \\"\\$(dirname \\"\\$1\\")\\" && OPENCNC3D_WAIT=1 exec ./install.sh" sh %k
+Icon=applications-games
+Terminal=true

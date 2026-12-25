@@ -30,20 +30,21 @@ controller has had little testing so far.
 
 ## Install it on a Deck
 
-There is no ready-made download; build it on a Mac or a Linux machine (on a Mac, first
-`brew install zig cmake ninja`):
+1. In Desktop Mode, download the `.tar.gz` from the
+   [latest release](https://github.com/hendriknaether/OpenCNC3D-steam-deck/releases/latest).
+2. Right-click it and extract it, open the folder and double-click **Install OpenCNC3D**
+   (`Install.desktop`). If the Deck asks, choose to run it.
+3. Restart Steam, start OpenCNC3D in Gaming Mode, and pick the OpenCNC3D layout under the
+   game's controller settings, Templates.
 
-```
-git clone https://github.com/hendriknaether/OpenCNC3D-steam-deck.git
-cd OpenCNC3D-steam-deck
-tools/linux/build-deck.sh             # -> build/deck/
-```
+The installer needs no password. It puts the game in `~/Games/OpenCNC3D`, downloads the game
+data (2.1 GB, from the original project's site; 7 GB of free space while it installs) and
+adds the game to Steam. To update, install a newer release the same way; settings and saves
+stay. Music, movies and Red Alert's data come through the OpenCNC3D Launcher in the desktop's
+menu.
 
-1. Copy `opencnc3d`, `opencnc3d-launcher`, `TiberianDawn.so` and `RedAlert.so` from
-   `build/deck/` to one folder on the Deck.
-2. In Desktop Mode, start `opencnc3d-launcher` once; it installs the game data.
-3. Add `opencnc3d` to Steam as a non-Steam game.
-4. For the trackpads and the back buttons, install the Steam Input layout.
+To build it yourself on a Mac or a Linux machine (on a Mac, first `brew install zig cmake
+ninja llvm`): `tools/linux/package-deck.sh 1` makes the same download in `build/release/`.
 
 The **[Steam Deck guide](platforms/steamdeck/README.md)** has every button, the wheels, the
 layout, HDR and the settings.
@@ -77,7 +78,9 @@ README in each of `data/rom/`, `data/dosdata/` and `data/assets/`.
 
 The original project replaces its whole repository with a single commit at each release. This
 fork keeps its own history on top of v0.9.12, and its code sits mostly in separate files with
-small hooks, so that a new release can be taken over. The native Linux build it stands on was
+small hooks, so that a new release can be taken over. The original's site offers newer
+programs (v0.9.13 and later), but v0.9.12 is the newest version whose source is public, as of
+25 December 2026. The native Linux build it stands on was
 written by jagiella, as a pull request to the original project.
 
 ## Licence

@@ -45,23 +45,22 @@ page, and choosing it hands the pointer the building to place. Superweapons are 
 `controller_neptune_opencnc3d.vdf` is a Steam Input template. It adds what the game cannot
 see for itself: the right trackpad as a mouse, the left one as a slow mouse for exact aiming
 (both click when pressed; hold the press and slide for a selection box), R4 cancel, R5 attack-move, L4 select all on
-screen, L5 go to base (the H key). Copy it to
-`~/.local/share/Steam/controller_base/templates/`, restart Steam, and choose it under the
-game's controller settings, Templates. A Steam update may remove it; copy it again.
+screen, L5 go to base (the H key). The installer copies it to
+`~/.local/share/Steam/controller_base/templates/`. Restart Steam and choose it under the
+game's controller settings, Templates. A Steam update may remove it; run the installer again.
 
 The layout has not been tried on a Deck yet.
 
 ## The native Deck build
 
-SteamOS is Linux, so the game runs there without Proton. On a Mac or a Linux machine:
+SteamOS is Linux, so the game runs there without Proton. The releases of this fork hold the
+programs and an installer (`install.sh`). To build them on a Mac or a Linux machine:
 
 ```
-brew install zig cmake ninja          # on a Mac
-tools/linux/build-deck.sh             # -> build/deck/
+brew install zig cmake ninja llvm     # on a Mac
+tools/linux/build-deck.sh             # -> build/deck/, the programs alone
+tools/linux/package-deck.sh 1         # -> build/release/, the download, as release deck.1
 ```
-
-Copy `opencnc3d`, `opencnc3d-launcher`, `TiberianDawn.so` and `RedAlert.so` to one folder on
-the Deck. The launcher installs the game data.
 
 On a Deck the game does these things by itself (`game/deck_mod.h`; `OPENCNC3D_DECK=0` turns
 them off):
