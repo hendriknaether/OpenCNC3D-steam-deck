@@ -1,25 +1,52 @@
+![OpenCNC3D: Mammoth Tanks and Orcas roll out of a burning desert battlefield](docs/images/banner.jpg)
+
 # OpenCNC3D for the Steam Deck
 
-A fork of [OpenCNC3D](https://github.com/freschism3000/OpenCNC3D) that makes it feel at home on
-the Steam Deck: full controller support, a native SteamOS build, HDR on the OLED model, and a
-renderer tuned for the Deck's 15 watts. It is based on OpenCNC3D v0.9.12. This is an unofficial
-fan project, not affiliated with or endorsed by Electronic Arts or Nintendo.
+**Command & Conquer in 3D, rebuilt for two thumbs.** No tiny arrow to chase across a handheld
+screen: this fork gives the controller its own way to select units, give orders and build a base,
+and runs natively on SteamOS.
 
-## What this fork adds
+**[Download the latest release](https://github.com/hendriknaether/OpenCNC3D-steam-deck/releases/latest)**
+· [How to install it](#install-it-on-a-deck)
+· [All the buttons](platforms/steamdeck/README.md)
 
-- **Controller support**, on every platform: a selection frame instead of an arrow. Small, it
-  shows what A would do to the unit it closes round; large, it lights up everyone it would
-  select. Hold A and it grows. Unit groups on the D-pad, and hold-to-open wheels for orders (L2)
-  and building (R1).
-  On the Deck, the right trackpad is a mouse and the left one a slower mouse for exact aiming.
-- **A native Steam Deck build**, without Proton. It starts full screen at 1280x800 with
-  vertical sync.
-- **Health at a glance**: whatever you point at shows its health without being selected, in a
-  bar of clear blocks (Enhanced).
+A fork of [OpenCNC3D](https://github.com/freschism3000/OpenCNC3D), based on v0.9.12. This is an
+unofficial fan project, not affiliated with or endorsed by Electronic Arts or Nintendo.
+
+## Command an army without a mouse
+
+A mouse pointer's tip is one pixel, and a thumbstick cannot hold it on a rifleman. So on the
+battlefield the arrow is gone, and a **selection frame** takes its place.
+
+| Point | Hold A to grow | Attack |
+|---|---|---|
+| ![A small green frame closed round a tank](docs/images/frame-small.jpg) | ![A large frame with five units lit up inside](docs/images/frame-large.jpg) | ![A red frame closed round an enemy tank](docs/images/frame-attack.jpg) |
+| The frame snaps round the unit you mean, even when you only stop beside it. | It grows slowly at first, then faster. Everyone A would select lights up before you let go. | The colour says what A will do: green selects, white moves, red attacks. |
+
+After a selection the frame is small again, so the next press sends the whole group to one exact
+spot. Harvesters stay at work: they are left out of a mixed group. Four groups sit on the D-pad,
+and Y takes everyone on screen.
+
+## Run your base from the sticks
+
+| Health at a glance | Orders: hold L2 | Building: hold R1 |
+|---|---|---|
+| ![A construction yard in the frame, its health bar in blocks beside it](docs/images/health.jpg) | ![The order wheel, with attack here chosen](docs/images/wheel-orders.jpg) | ![The build wheel, with the Tiberium Refinery chosen](docs/images/wheel-build.jpg) |
+| Point at any building or unit and its health shows, without selecting it. | Attack, guard, scatter, deploy, sell, repair, or back to the base. Point, let go, done. | The whole sidebar on a wheel. Press A three times and three tanks are queued. |
+
+When a building is ready, the build wheel opens on its page and hands it to you to place. For
+finer work the Deck's right trackpad is a mouse, and the left one a slower mouse for exact aiming.
+The controls work with any controller, on every platform.
+
+## Made for the Deck
+
+- **Native on SteamOS**, without Proton. It starts full screen at 1280x800 with vertical sync.
 - **HDR10 in Gaming Mode** on the Deck OLED, with three colour looks: accurate, wide and vivid.
-- **Speed**: light, shadow and mist are skipped where the shroud or the sidebar hides them, the
+- **Faster**: light, shadow and mist are skipped where the shroud or the sidebar hides them, the
   ground and contact shadows cost less, and building textures load on up to six threads. While
   a mission loads, its name and a bar show how far it is.
+- **Three looks to switch between**: Enhanced, as in the pictures here, the Nintendo 64's, and the
+  1995 original's.
 - **Fixes**: seventeen faults that the original's later changelogs name, found and fixed here,
   among them enemy groups that chased aircraft they cannot hit, and missing health bars.
 
