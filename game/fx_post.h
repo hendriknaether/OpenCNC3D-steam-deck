@@ -337,10 +337,8 @@ static const char* FX_FS_FOG_BODY =
 /* A pixel a health bar or another per-object overlay drew (fx_overlay_stamp): a zero
    class over magenta in the ground-normal target. Read at a texel centre. */
 #define FX_OVERLAY_AT_GLSL \
-    "bool fx_overlay_at(sampler2D g, vec2 tc){\n" \
-    "    vec4 o=texture2D(g,tc);\n" \
-    "    return o.a<0.01&&o.r>0.9&&o.g<0.1&&o.b>0.9;\n" \
-    "}\n"
+    "bool fx_overlay_is(vec4 o){return o.a<0.01&&o.r>0.9&&o.g<0.1&&o.b>0.9;}\n" \
+    "bool fx_overlay_at(sampler2D g, vec2 tc){return fx_overlay_is(texture2D(g,tc));}\n"
 static const char* FX_FS_LIGHT =
     "#version 120\n"
     "varying vec2 uv;\n"
@@ -1017,18 +1015,29 @@ static const char* FX_FS_LIGHT_BODY =
     "            vec3 planeN = dot(geometricN,n)>0.5 ? geometricN : n;\n"
     "            vec3 sp = P + planeN * uCtBias;\n"
     "            float occ = 0.0;\n"
-    "            for (int i = 0; i < 16; i++) {\n"
-    "                if (i >= uCtSteps) break;\n"
-    "                float t = (float(i) + j) / float(uCtSteps);\n"
+    /* FOUR STEPS ARE READ TOGETHER, then judged in order: read inside the tests that
+       follow, each step waited for the last one's two reads before asking for its own. */
+    "            for (int b = 0; b < 4; b++) {\n"
+    "            if (b * 4 >= uCtSteps) break;\n"
+    "            vec4 ctP[4]; vec2 ctS[4]; float ctD[4]; vec4 ctG[4];\n"
+    "            for (int k = 0; k < 4; k++) {\n"
+    "                float t = (float(b * 4 + k) + j) / float(uCtSteps);\n"
     "                vec3  wp = sp - uSunDir * (t * uCtLen);\n"
     "                vec4  cp = uVP * vec4(wp, 1.0);\n"
-    "                if (cp.w <= 0.0) continue;\n"
-    "                vec2  suv = (cp.xy / cp.w) * 0.5 + 0.5;\n"
+    "                ctP[k] = vec4(wp, cp.w); ctS[k] = (cp.xy / cp.w) * 0.5 + 0.5;\n"
+    "                ctD[k] = texture2D(uDepth, (floor(ctS[k]*uDepthSize)+0.5)/uDepthSize).r;\n"
+    "                ctG[k] = texture2D(uGNorm, (floor((floor(ctS[k]*uDepthSize)+0.5)/uDepthSize * uGNormSize) + 0.5) / uGNormSize);\n"
+    "            }\n"
+    "            for (int k = 0; k < 4; k++) {\n"
+    "                if (b * 4 + k >= uCtSteps) break;\n"
+    "                vec3  wp = ctP[k].xyz;\n"
+    "                if (ctP[k].w <= 0.0) continue;\n"
+    "                vec2  suv = ctS[k];\n"
     "                if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) continue;\n"
     /* The nearest depth belongs to its texel centre, not the continuous ray UV.
        Reconstructing it at a different UV displaced flat panels off their plane. */
     "                suv = (floor(suv*uDepthSize)+0.5)/uDepthSize;\n"
-    "                vec3 scene = fx_world(suv, min(texture2D(uDepth, suv).r, 0.999989));\n"
+    "                vec3 scene = fx_world(suv, min(ctD[k], 0.999989));\n"
     "                if (dot(scene-P,planeN) <= max(0.0005,pixelReach*0.25)) continue;\n"
     /* A 3D SOLDIER IS NOT A BLOCKER HERE. The thickness below is a hull's; a man is a
        seventh of a cell deep, and taking his silhouette as a 0.6 cell solid drew a
@@ -1040,11 +1049,10 @@ static const char* FX_FS_LIGHT_BODY =
        its seats and rails on its panels. Keep vehicle contact on ground and contact
        from other surface classes; reject only vehicle-to-vehicle screen-depth hits. */
     "                if (uGNormOn == 1) {\n"
-    "                    vec2 tc = (floor(suv * uGNormSize) + 0.5) / uGNormSize;\n"
-    "                    float gc = texture2D(uGNorm, tc).a;\n"
+    "                    float gc = ctG[k].a;\n"
     /* NOR A HEALTH BAR, A PIP ROW OR A WRENCH (fx_overlay_stamp): they stand in the
        world to be hidden by what is in front of them, not to shadow the ground. */
-    "                    if (fx_overlay_at(uGNorm, tc)) continue;\n"
+    "                    if (fx_overlay_is(ctG[k])) continue;\n"
     "                    if (uCtSkipInf == 1 && gc > 0.27 && gc < 0.33) continue;\n"
     "                    if (authoredVehicle > 0.5 && gc > 0.335 && gc < 0.355) continue;\n"
     /* NOR IS A CLOAKING VEHICLE: drawn as a screen door on its share of the pixels, any
@@ -1061,7 +1069,7 @@ static const char* FX_FS_LIGHT_BODY =
     "                float hit = smoothstep(0.0005, edge+0.0005, -dz)\n"
     "                          * (1.0-smoothstep(max(0.0,uCtThick-edge),uCtThick,-dz));\n"
     "                occ = max(occ, hit);\n"
-    "            }\n"
+    "            } }\n"
     "            sh = max(sh, occ * uCtStrength);\n"
     "        }\n"
     "    }\n"
@@ -3785,6 +3793,7 @@ static int fx_boot(void)
 }
 
 #include "screen_reflections_post.h"
+#include "light_tiles.h"
 
 static void fx_shutdown(void)
 {
@@ -4560,6 +4569,7 @@ static void rain_light_uniforms(GLuint prog);
 static void distfog_light_uniforms(GLuint prog);   /* distfog_mod.h */
 static void tibglow_light_uniforms(GLuint prog);   /* tibglow_mod.h */
 static void tibglow_light_bind(void);
+static void tibglow_reach(float* light, float* fog);   /* the two strengths it sets */
 static void tibglow_light_unbind(void);
 /* GROUND BOUNCE (bounce_mod.h): picks the pass's program with the bounce compiled in
    or the one without, then the ground's light map on unit 11, and its numbers */
@@ -5365,6 +5375,7 @@ static void fx_world_end(void)
             lc[i*4+2] = g_fxLight[i].b;  lc[i*4+3] = g_fxLight[i].power;
         }
         fx_set1i(g_fxPLight, "uNLights", nl);
+        LtLists reach = { nl, lp, lc, g_glintPos, 0, 0, 0, 0, 0.0f, 0.0f };   /* light_tiles.h */
         if (nl > 0) {
             fx_set4fv(g_fxPLight, "uLightPos", nl, lp);
             fx_set4fv(g_fxPLight, "uLightCol", nl, lc);
@@ -5374,7 +5385,8 @@ static void fx_world_end(void)
         {
             /* the vehicles' lamps (FxSpot); their own slots */
             const int ns = g_fxNSpot > FX_MAX_SPOTS ? FX_MAX_SPOTS : g_fxNSpot;
-            float sa[FX_MAX_SPOTS * 4], sb[FX_MAX_SPOTS * 4], sc[FX_MAX_SPOTS * 4];
+            static float sa[FX_MAX_SPOTS * 4], sb[FX_MAX_SPOTS * 4], sc[FX_MAX_SPOTS * 4];
+            reach.ns = ns; reach.sa = sa; reach.sb = sb; reach.sc = sc;
             for (int i = 0; i < ns; i++) {
                 const FxSpot& S = g_fxSpot[i];
                 sa[i*4+0] = S.x; sa[i*4+1] = S.y; sa[i*4+2] = S.z;
@@ -5444,7 +5456,8 @@ static void fx_world_end(void)
         glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,g_fxScene.tex);
         fx_rt_bind(&g_fxLit);
         fx_light_units_audit_draw(g_fxPLight);
-        fx_fullscreen_quad();
+        tibglow_reach(&reach.tibLight, &reach.tibFog);
+        light_tiles_draw(g_fxPLight, rw, rh, g_fxVP, g_fxInvVP, g_fxCamPos, reach);
         fx_ssr_detach();
         fx_glUseProgram(0);
 

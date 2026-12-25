@@ -1,18 +1,24 @@
 /* ====================================================================================
  *  deck_mod.h -- what the game does differently on a Steam Deck.
  *
- *  MEASURED on a Deck OLED (GDI mission 10, 1280x800, everything on, tests/deck/live.sh):
- *  20 ms a frame. The processor and the graphics share fifteen watts and are both held back
- *  by that, so the usual remedies do nothing: Mesa's own thread (mesa_glthread) made it
- *  0.4 ms slower, a 2048 shadow map with less occlusion saved 0.3 ms, within the noise, and
- *  with seven effects off it was still 17 ms. So the picture stays whole, and:
+ *  MEASURED on a Deck OLED (GDI mission 10, 1280x800, everything on): 21 ms a frame, and 27
+ *  with a full base on screen (37 before light_tiles.h and the marking pass of
+ *  screen_reflections_post.h). The processor and the graphics share fifteen watts and are
+ *  both held back by that, so the usual remedies do nothing: Mesa's own thread
+ *  (mesa_glthread) is already on, a 2048 shadow map with less occlusion saved 0.3 ms, -O3
+ *  nothing, and posing soldiers on the card nothing. Posing trees there
+ *  (OPENCNC3D_MESH_WIND_GPU=1) must stay off: this driver draws the tree shadows wrong
+ *  unless every pose is flushed, and flushed it is no faster. So the picture stays whole,
+ *  and:
  *
  *    VERTICAL SYNC ON, on the first run (no settings file yet), for the lighter scenes that
- *    would otherwise draw frames nobody sees. It does not even out the 20 ms ones: that is
+ *    would otherwise draw frames nobody sees. It does not even out the slower ones: that is
  *    what Steam's own frame limit is for (45 on the 90 Hz panel).
  *
  *    DITHER on the finished picture. Lighting is worked out in sixteen bits and shown in
  *    eight, and an OLED panel shows the steps in dark gradients that an LCD's glow hides.
+ *
+ *    MORE ROOM FOR TEXTURES MADE READY AHEAD (deck_prepare_room, below).
  *
  *  OPENCNC3D_DECK=0 turns all of it off, =1 forces it on another machine.
  * ==================================================================================== */
@@ -50,6 +56,16 @@ static int deck_running(void)
     }
 #endif
     return known;
+}
+
+/* How many times the ordinary room the buildings' textures may take when they are made
+   ready ahead of need (ebld_prepare.h). A full Tiberian Dawn base wants more than the
+   ordinary 256 MB, and what did not fit was unpacked in the frame of the first hit on that
+   kind of building: a refinery's six damage textures stopped the game for 240 ms. The Deck
+   has 16 GB for the processor and the graphics together. */
+static unsigned deck_prepare_room(void)
+{
+    return deck_running() ? 4u : 1u;
 }
 
 #endif

@@ -45,7 +45,10 @@ static EbldPrepareState g_ebldPrepare;
 /* (Red Alert's structures carry several full-size damaged, glow and overlay atlases each, and
    its whole base is prepared on the first tick: eight times the room, still under the headroom
    test where the system reports its memory) */
-static uint64_t ebld_prepare_cap(uint64_t tiberianDawn) { return g_raModule ? tiberianDawn * 8u : tiberianDawn; }
+static uint64_t ebld_prepare_cap(uint64_t tiberianDawn)
+{
+    return tiberianDawn * (g_raModule ? 8u : deck_prepare_room());
+}
 #define EBLD_PREPARE_CPU ebld_prepare_cap(128u * 1024u * 1024u)
 #define EBLD_PREPARE_GPU ebld_prepare_cap(256u * 1024u * 1024u)
 static const uint64_t EBLD_PREPARE_TRANSIENT = 96u * 1024u * 1024u;

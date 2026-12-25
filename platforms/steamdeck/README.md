@@ -69,11 +69,15 @@ them off):
 - on the first run: full screen at 1280x800 and vertical sync on. A settings file replaces
   that;
 - dithers the finished picture, so dark gradients show no steps on the OLED panel, and
-  leaves black pixels off.
+  leaves black pixels off;
+- gives the buildings' damage textures four times the room to be loaded ahead (up to 1 GB),
+  so the first hit on a kind of building does not stop the game. Loading a mission with a
+  full base takes about two seconds longer for it.
 
-A frame of a large mission takes about 20 ms with every effect on, a small one 17. Set the
-frame limit in the Deck's quick access menu to 45: that is an even pace on the 90 Hz panel,
-where 50 is not. The Deck is held back by its 15 watts, which the
+A frame takes about 21 ms with every effect on, and about 27 ms (37 a second) with a full
+base on screen. Set the frame limit in the Deck's quick access menu to 45: that is an even
+pace on the 90 Hz panel, where 50 is not. A full base does not reach 45; 30 is the even pace
+that holds there too, and it spares the battery. The Deck is held back by its 15 watts, which the
 processor and the graphics share, so fewer effects gain little. `bash live.sh NAME CFG` from
 `tests/deck` measures it.
 

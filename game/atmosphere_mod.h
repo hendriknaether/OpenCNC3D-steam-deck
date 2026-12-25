@@ -362,7 +362,12 @@ static const FxRT* atmosphere_apply(const FxRT* source, int w, int h)
     tibglow_light_uniforms(volumeProg);
     tibglow_light_bind();
     if (useShafts) shafts_uniforms(volumeProg, haze);
-    fx_rt_bind(&g_airVolume); fx_fullscreen_quad();
+    /* its lights and the tiberium's glow only where they reach (light_tiles.h) */
+    LtLists reach = { nl, positions, colours, 0, 0, 0, 0, 0, 0.0f, 0.0f };
+    float tibFog;
+    tibglow_reach(&reach.tibLight, &tibFog);
+    fx_rt_bind(&g_airVolume);
+    light_tiles_draw(volumeProg, vw, vh, g_fxVP, g_fxInvVP, g_fxCamPos, reach);
     tibglow_light_unbind();
     if (useShafts) shafts_unbind();
 

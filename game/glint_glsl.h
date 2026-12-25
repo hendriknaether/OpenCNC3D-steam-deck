@@ -188,6 +188,7 @@ static const char* FX_GLSL_GLINT =
 /* The light pass's uniforms for this block, set beside the point lights' own. nl is the
    number of point lights the pass was handed this frame, linLive whether the pass works
    in linear light this frame. */
+static float g_glintPos[FX_MAX_LIGHTS * 4];   /* as last sent, for light_tiles.h */
 static void glint_light_uniforms(GLuint prog, int nl, int linLive)
 {
     const int on = (g_fx.light_spec && nl > 0) ? 1 : 0;
@@ -200,7 +201,7 @@ static void glint_light_uniforms(GLuint prog, int nl, int linLive)
     int want = (int)(g_fx.blast_shadows + 0.5f);
     if (want < 0) want = 0;
     if (want > 4) want = 4;
-    float gp[FX_MAX_LIGHTS * 4];
+    float* const gp = g_glintPos;
     int nc = 0;
     for (int i = 0; i < nl; i++) {
         const FxLight& L = g_fxLight[i];

@@ -372,6 +372,7 @@ static void tibf_update(void)
             px[i * 4 + 2] = (unsigned char)(h * 255.0f + 0.5f);
             px[i * 4 + 3] = 255;
         }
+    light_tiles_field(&px[0], TIBF_SIDE, g_terrainHBot, g_terrainHTop);
     if (!g_tibfTex) {
         glGenTextures(1, &g_tibfTex);
         glBindTexture(GL_TEXTURE_2D, g_tibfTex);
@@ -402,17 +403,23 @@ static void tibglow_frame(void)
    Forward-declared in fx_post.h and called with the light program bound. Both strengths
    are zero whenever the field is not wanted or not built, so the shader's two blocks are
    uniform branches that cost nothing. */
-static void tibglow_light_uniforms(GLuint prog)
+static void tibglow_reach(float* light, float* fog)
 {
     const bool have = tibf_wanted() && g_tibfTex && g_tibfCells > 0;
-    const bool light = have && g_fx.lights_on && g_fx.light_tiberium;
-    const bool fog = have && g_fx.tibfog_on;
+    *light = have && g_fx.lights_on && g_fx.light_tiberium ? g_fx.tib_light : 0.0f;
+    *fog = have && g_fx.tibfog_on ? g_fx.tibfog_density : 0.0f;
+}
+
+static void tibglow_light_uniforms(GLuint prog)
+{
+    float light, fog;
+    tibglow_reach(&light, &fog);
     float c[3];
     tibcol_apply_rgb(TIBG_BASE_R, TIBG_BASE_G, TIBG_BASE_B, c);
     fx_set1i(prog, "uTibField", 7);
-    fx_set1f(prog, "uTibLight", light ? g_fx.tib_light : 0.0f);
+    fx_set1f(prog, "uTibLight", light);
     fx_set1f(prog, "uTibLightH", g_fx.tib_light_height > 0.05f ? g_fx.tib_light_height : 0.05f);
-    fx_set1f(prog, "uTibFog", fog ? g_fx.tibfog_density : 0.0f);
+    fx_set1f(prog, "uTibFog", fog);
     fx_set1f(prog, "uTibFogH", g_fx.tibfog_height > 0.05f ? g_fx.tibfog_height : 0.05f);
     fx_set1f(prog, "uTibFogGlow", g_fx.tibfog_glow);
     fx_set1f(prog, "uTibFogAmb", g_fx.tibfog_ambient);
