@@ -1112,8 +1112,10 @@ static const char* UVFX_FS_FLIPBOOK =
     "vec2 fb(vec2 uv, float t) {\n"
     "    float total = uCols * uRows;\n"
     "    float idx = floor(mod(t * uSpeed + uStart, total));\n"
-    "    float x = floor(mod(idx, uCols) + 0.5);\n"
-    "    float y = floor(mod((idx - x) / uCols, uRows) + 0.5);\n"
+    "    if (idx >= total) idx = 0.0;\n"
+    /* not mod(idx, uCols), which on a Steam Deck can be uCols itself (clear_blend.h) */
+    "    float y = floor((idx + 0.5) / uCols);\n"
+    "    float x = idx - y * uCols;\n"
     "    y = (uRows - 1.0) - y;\n"
     "    return uv * vec2(1.0 / uCols, 1.0 / uRows) + vec2(x / uCols, y / uRows);\n"
     "}\n"

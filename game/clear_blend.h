@@ -228,7 +228,11 @@ vec3 cbPatch(sampler2D material,vec2 id,float salt,float count,vec3 mean,
               vec2 dx,vec2 dy) {
     vec3 h=cbHash(id,salt+41.3);
     float turn=floor(cbHash(id,salt+73.1).y*4.0),layout=floor(h.z*count);
-    vec2 tile=vec2(mod(layout,uColumns),floor(layout/uColumns));
+    // Not mod(layout,uColumns): a card that divides by multiplying with 1/3 (the Steam
+    // Deck's) makes 3/3 a hair less than one, so mod(3,3) is 3. That tile is off the
+    // atlas, whose clamped edge then lay over a quarter of the desert as stripes.
+    float row=floor((layout+0.5)/uColumns);
+    vec2 tile=vec2(layout-row*uColumns,row);
     vec2 uv=fract(cbRotate(vWorld*uWorldScale,turn)+h.xy);
     vec2 ratio=vec2(uAtlas.x)/uAtlas.zw;
     vec2 atlasUV=(tile*uAtlas.y+vec2(64.0)+uv*uAtlas.x)/uAtlas.zw;
@@ -292,7 +296,8 @@ vec3 cbMaterial(sampler2D material,float salt,float count,vec3 mean,
 float cbExposedGround(float encoded,vec2 uv,float distanceToEdge) {
     if(encoded<0.5 || distanceToEdge>=0.12)return 0.0;
     float slot=encoded-1.0;
-    vec2 tile=vec2(mod(slot,uMaskColumns),floor(slot/uMaskColumns));
+    float row=floor((slot+0.5)/uMaskColumns);       // as in cbPatch
+    vec2 tile=vec2(slot-row*uMaskColumns,row);
     vec2 st=(tile*uMaskGeometry.z+vec2(uMaskGeometry.w)+uv*uMaskCell)/uMaskGeometry.xy;
     return texture2D(uFeatureMask,st).r*(1.0-smoothstep(0.0,0.12,distanceToEdge));
 }

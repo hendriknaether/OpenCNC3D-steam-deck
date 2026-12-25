@@ -2562,7 +2562,7 @@ static const char* FX_FS_CRT =
     "    float sl = abs(sin(t.y * uSize.y * 3.14159265));\n"
     "    c *= mix(1.0, sl, uScan * 0.85);\n"
     /* The aperture grille: three-phosphor triads across the screen. */
-    "    float ph = mod(floor(gl_FragCoord.x), 3.0);\n"
+    "    float ph = floor(mod(floor(gl_FragCoord.x) + 0.5, 3.0));\n"
     "    vec3 mask = vec3(ph == 0.0 ? 1.0 : 0.72,\n"
     "                     ph == 1.0 ? 1.0 : 0.72,\n"
     "                     ph == 2.0 ? 1.0 : 0.72);\n"
