@@ -81,20 +81,23 @@ static void pf_corners(const float b[4], float arm, float t, const float* rgb)
 }
 
 /* The units a press would take: what the band would (band_catches and the brain's own
-   word), without the harvesters and MCVs it drops from a box that caught anything else. */
+   word), and of those what Band_Selection_Tidy leaves: of a mix with other houses' units
+   only the player's, and of the player's no harvester or MCV unless they are all it caught. */
 static void pf_inside(const float b[4], int w, int h, bool add, std::vector<ScreenPoly>& out)
 {
-    std::vector<ScreenPoly> slow;
+    std::vector<ScreenPoly> slow, others;
     out.clear();
     for (size_t i = 0; i < g_objects.size(); i++) {
         const SimObject& o = g_objects[i];
         ScreenPoly s;
         if (!band_catches(o, b[0], b[1], b[2], b[3], w, h, &s)) continue;
         if (BrainBandWouldTake && !BrainBandWouldTake(0, dll_type_of(o.kind), o.id)) continue;
-        if (!add && (!strcmp(o.type, "HARV") || !strcmp(o.type, "MCV"))) slow.push_back(s);
+        if (!is_players(o)) others.push_back(s);
+        else if (!add && (!strcmp(o.type, "HARV") || !strcmp(o.type, "MCV"))) slow.push_back(s);
         else out.push_back(s);
     }
     if (out.empty()) out.swap(slow);
+    if (out.empty()) out.swap(others);
 }
 
 static void pad_draw_frame(int w, int h)

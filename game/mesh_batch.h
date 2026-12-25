@@ -188,8 +188,9 @@ static bool mesh_kept_store_holds(GLuint vbo, size_t bytes) {
         since += bytes;
         return true;
     }
-    frame = g_drawFrameSerial; since = 0;
-    return mesh_store_holds(vbo, bytes, false);
+    const bool ok = mesh_store_holds(vbo, bytes, false);
+    frame = ok ? g_drawFrameSerial : -1; since = 0;     /* one that failed vouches for none */
+    return ok;
 }
 /* A wreck has hundreds of tiny ranges. Collect one body's loop in its original
    order, upload its unchanged world-space vertices once, and bind the arrays once.

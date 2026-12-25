@@ -1151,7 +1151,18 @@ void TeamClass::Coordinate_Attack(void)
 
             Coordinate_Conscript(unit);
 
-            if (unit->IsInitiated && !unit->IsInLimbo) {
+            /*
+            **	OpenCNC3D: a member that cannot shoot at the team's target goes on with what the
+            **	team came for, and is left to itself if there is nothing.
+            */
+            TARGET goal = Target;
+            if (!Can_Reach_With(unit, As_Techno(goal))) {
+                goal = MissionTarget;
+                if (!Target_Legal(goal) || !Can_Reach_With(unit, As_Techno(goal)))
+                    goal = TARGET_NONE;
+            }
+
+            if (unit->IsInitiated && !unit->IsInLimbo && goal != TARGET_NONE) {
 
                 if (unit->Mission != MISSION_ATTACK && unit->Mission != MISSION_ENTER
                     && unit->Mission != MISSION_CAPTURE) {
@@ -1160,8 +1171,8 @@ void TeamClass::Coordinate_Attack(void)
                     unit->Assign_Destination(TARGET_NONE);
                 }
 
-                if (unit->TarCom != Target && Can_Reach_With(unit, As_Techno(Target))) {
-                    unit->Assign_Target(Target);
+                if (unit->TarCom != goal) {
+                    unit->Assign_Target(goal);
                 }
             }
 

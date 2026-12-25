@@ -103,6 +103,13 @@ static void frame(void)
     fresh(1, 1); press(PADB_VIEW, 30); press(PADB_B, 30); CHECK(O.frame == 0 && total() == 0);
     press(PADB_B, 30); CHECK(seen[PADA_RCLICK] == 1);
     fresh(1, 0); press(PADB_VIEW, 30); press(PADB_B, 30); CHECK(O.frame > 0 && seen[PADA_RCLICK] == 1);
+    /* an armed order is one click of a large frame too, however long it is held */
+    fresh(1, 1); press(PADB_VIEW, 30); E.armed = 1; press(PADB_A, 600);
+    CHECK(seen[PADA_TAP] == 1 && total() == 1 && O.box == 0 && O.frame > 0);
+    press(PADB_B, 30); CHECK(seen[PADA_RCLICK] == 1 && O.frame > 0);
+    /* a wheel leaves the size alone, on the step it opens and after */
+    fresh(1, 1); press(PADB_VIEW, 30); a = O.frame; I.lt = 1; run(10); CHECK(O.wheel && O.frame == a);
+    run(100); CHECK(O.frame == a); I.lt = 0; run(30); CHECK(!O.wheel && O.frame == a);
     /* a menu has no frame */
     fresh(0, 0); press(PADB_VIEW | PADB_GROW, 100); CHECK(O.frame == 0 && total() == 0);
 }

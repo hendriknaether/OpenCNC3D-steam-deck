@@ -26372,7 +26372,7 @@ static void update_cursor(int fbw, int fbh)
        long, and a hash collision can only cost what the old key cost always. */
     int selSig = g_selCount;
     for (size_t si = 0; si < g_selected.size(); si++)
-        selSig = selSig * 131 + g_selected[si];
+        selSig = (int)((unsigned)selSig * 131u + (unsigned)g_selected[si]);
 
     static int  lastTx = -9999, lastTy = -9999, lastSel = -1, lastPicked = -2;
     static int  lastFrame = -1000000, lastProbe = -1;

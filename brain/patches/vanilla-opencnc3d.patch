@@ -28906,7 +28906,7 @@ index 8536cc9..664d694 100644
  {
      UtfArgs args(argc, argv);
 diff --git a/tiberiandawn/team.cpp b/tiberiandawn/team.cpp
-index c4abbc2..7da33fa 100644
+index c4abbc2..1c4efdd 100644
 --- a/tiberiandawn/team.cpp
 +++ b/tiberiandawn/team.cpp
 @@ -12,6 +12,10 @@
@@ -28987,15 +28987,37 @@ index c4abbc2..7da33fa 100644
          IsNextMission = true;
  
      } else {
-@@ -1119,7 +1160,7 @@ void TeamClass::Coordinate_Attack(void)
+@@ -1110,7 +1151,18 @@ void TeamClass::Coordinate_Attack(void)
+ 
+             Coordinate_Conscript(unit);
+ 
+-            if (unit->IsInitiated && !unit->IsInLimbo) {
++            /*
++            **	OpenCNC3D: a member that cannot shoot at the team's target goes on with what the
++            **	team came for, and is left to itself if there is nothing.
++            */
++            TARGET goal = Target;
++            if (!Can_Reach_With(unit, As_Techno(goal))) {
++                goal = MissionTarget;
++                if (!Target_Legal(goal) || !Can_Reach_With(unit, As_Techno(goal)))
++                    goal = TARGET_NONE;
++            }
++
++            if (unit->IsInitiated && !unit->IsInLimbo && goal != TARGET_NONE) {
+ 
+                 if (unit->Mission != MISSION_ATTACK && unit->Mission != MISSION_ENTER
+                     && unit->Mission != MISSION_CAPTURE) {
+@@ -1119,8 +1171,8 @@ void TeamClass::Coordinate_Attack(void)
                      unit->Assign_Destination(TARGET_NONE);
                  }
  
 -                if (unit->TarCom != Target) {
-+                if (unit->TarCom != Target && Can_Reach_With(unit, As_Techno(Target))) {
-                     unit->Assign_Target(Target);
+-                    unit->Assign_Target(Target);
++                if (unit->TarCom != goal) {
++                    unit->Assign_Target(goal);
                  }
              }
+ 
 diff --git a/tiberiandawn/team.h b/tiberiandawn/team.h
 index 305961b..56641af 100644
 --- a/tiberiandawn/team.h

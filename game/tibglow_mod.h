@@ -319,8 +319,8 @@ static void tibf_update(void)
     }
     TIBF_MIX((unsigned)(g_fx.tib_light_spread * 100.0f));
     TIBF_MIX((unsigned)(g_fx.tibfog_spread * 100.0f));
-    TIBF_MIX((unsigned)(g_terrainHTop * 100.0f));
-    TIBF_MIX((unsigned)(g_terrainHBot * 100.0f));
+    TIBF_MIX((unsigned)(int)(g_terrainHTop * 100.0f));
+    TIBF_MIX((unsigned)(int)(g_terrainHBot * 100.0f));
     #undef TIBF_MIX
     if (g_tibfTex && g_tibfSigOk && sig == g_tibfSig)
         return;

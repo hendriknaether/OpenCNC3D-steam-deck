@@ -26,6 +26,7 @@ extern "C" {
 
 typedef struct PadMission {
     int   field;            /* PadEnv.field                                               */
+    int   armed;            /* PadEnv.armed                                               */
     float slow;             /* PadEnv.slow                                                */
     int   snap;             /* A and X land on snap_x, snap_y (window points) instead     */
     float snap_x, snap_y;

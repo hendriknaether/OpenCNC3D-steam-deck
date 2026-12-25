@@ -62,7 +62,7 @@ static unsigned g_mottleSetGen = 0, g_mottleClearGen = 0;
  * a cell is the same in every frame of every run. */
 static unsigned mottle_hash(int x, int y)
 {
-    unsigned h = (unsigned)(x * 73856093) ^ (unsigned)(y * 19349663);
+    unsigned h = (unsigned)x * 73856093u ^ (unsigned)y * 19349663u;
     h ^= h >> 13;
     h *= 1274126177u;
     h ^= h >> 16;

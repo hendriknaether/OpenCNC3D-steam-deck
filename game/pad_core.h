@@ -38,6 +38,7 @@ typedef struct PadEnv {
     int    mission;         /* 1: a mission has the input. 0: a menu or a dialog has it   */
     int    field;           /* the pointer is over open battlefield with no mode armed,
                                so holding the button may grow a selection box             */
+    int    armed;           /* and one is, but one that A places: a click, never a box    */
     float  slow;            /* pointer speed factor, below 1 near something to aim at     */
     float  height;          /* the window's height, in the pointer's own units            */
 } PadEnv;
@@ -323,6 +324,7 @@ static void pad_core_step(PadCore* c, const PadIn* in, const PadEnv* e, PadOut* 
     c->prev = b;
 
     pad_quiet(c, in);
+    if (e->mission) o->frame = c->frame * e->height;    /* under a wheel it stays as it is */
 
     /* ---- the wheels, which have every other control while one is open ---- */
     if (c->wheel) {
@@ -366,7 +368,7 @@ static void pad_core_step(PadCore* c, const PadIn* in, const PadEnv* e, PadOut* 
             c->boxing = c->pend = 0;
             c->mute |= b & (PADB_PRIMARY | PADB_A);
             c->prev &= ~(unsigned)(PADB_PRIMARY | PADB_A);
-        } else if (e->mission && e->field && c->frame > 0.0f) pad_frame_small(c);  /* that first */
+        } else if (e->mission && e->field && !e->armed && c->frame > 0.0f) pad_frame_small(c);
         else if (e->mission) pad_emit(o, PADA_RCLICK, 0, 0.0f);
         else pad_emit(o, PADA_ESCAPE, 0, 0.0f);
     }
@@ -376,7 +378,7 @@ static void pad_core_step(PadCore* c, const PadIn* in, const PadEnv* e, PadOut* 
         if (e->mission && e->field) { c->pend = 1; c->pend_at = e->now; }
         else { pad_emit(o, PADA_LDOWN, pad_click_count(c, e), 0.0f); c->ldown = 1; }
     }
-    if (c->pend && !(up & PADB_PRIMARY) && e->now - c->pend_at >= c->tune.hold_ms) {
+    if (c->pend && !e->armed && !(up & PADB_PRIMARY) && e->now - c->pend_at >= c->tune.hold_ms) {
         c->pend = 0;
         c->boxing = 1;
         c->box_at = e->now;
@@ -385,7 +387,7 @@ static void pad_core_step(PadCore* c, const PadIn* in, const PadEnv* e, PadOut* 
                        / (c->tune.box_max - c->tune.box_min);
     }
     if (up & PADB_PRIMARY) {
-        if (c->pend && c->frame > 0.0f) {       /* a large frame selects and never orders */
+        if (c->pend && c->frame > 0.0f && !e->armed) {  /* a large frame selects and never orders */
             pad_emit(o, PADA_BOX_DONE, 0, c->frame * e->height);
             c->tap_at = -1e9;
         } else if (c->pend) pad_emit(o, PADA_TAP, pad_click_count(c, e), 0.0f);

@@ -289,6 +289,7 @@ static void pad_step(void)
     env.dt = dt;
     env.mission = s_mission;
     env.field = s_mission && s_ctx.field;
+    env.armed = s_mission && s_ctx.armed;
     env.slow = s_mission ? s_ctx.slow : 1.0f;
     env.height = (float)h;
     pend = s_core.pend;

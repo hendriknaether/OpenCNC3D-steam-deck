@@ -80,12 +80,16 @@ static void pad_before_events(bool live, int w, int h, float sx, float sy)
     int x = 0, y = 0;
     pad_get_mouse_state(&x, &y);
     const float c = (float)x * sx, r = (float)y * sy;
-    m.field = pad_on_map(c, r, w, h) && !click_mode_active();
+    /* an armed attack-move is an order like any other: aimed with the same help, and one
+       whole click wherever the frame says. The other modes' presses are the mouse's. */
+    m.armed = g_amArmed && !sb_placing() && !sb_super_armed() && !g_sbPowerOn && !g_sbRepairOn
+           && !g_sbSellOn && !g_gunLaunch.active && !ga_open();
+    m.field = pad_on_map(c, r, w, h) && (m.armed || !click_mode_active());
     /* a hand on the mouse gets no help and pays for none */
-    if (pad_active() && (pad_frame() <= 0.0f || click_mode_active()) && (m.field || g_amArmed) && pad_on_map(c, r, w, h)) {
+    if (pad_active() && (pad_frame() <= 0.0f || m.armed) && m.field) {
         float ac = c, ar = r;
         bool snap = false;
-        if (pad_aim(c, r, w, h, (pad_get_mod_state() & KMOD_SHIFT) != 0, &ac, &ar, &snap))
+        if (pad_aim(c, r, w, h, !m.armed && (pad_get_mod_state() & KMOD_SHIFT) != 0, &ac, &ar, &snap))
             m.slow = 0.5f;
         if (snap && sx > 0.0f && sy > 0.0f) {
             m.snap = 1;
