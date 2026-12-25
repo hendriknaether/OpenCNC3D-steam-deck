@@ -17,6 +17,8 @@ enum { PF_IDLE = 0, PF_SELECT, PF_MOVE, PF_ATTACK, PF_NO, PF_KEEP /* the game's 
 
 static struct PadFrame {
     bool  live;                     /* the controller has the battlefield                 */
+    bool  ground;                   /* the pointer is over it: at the screen's edge too,
+                                       where the game puts its scroll arrow               */
     bool  aimed;                    /* pad_aim found something beside the pointer         */
     bool  own;                      /* and it is the player's                             */
     int   kind, id;                 /* that object                                        */
@@ -43,7 +45,7 @@ static int pf_state(void)
 /* Is the frame up, and the game's pointer therefore not? Asked by both pointers' draws. */
 static bool pad_frame_on(void)
 {
-    return g_pf.live && g_cursorOn && g_cursorOnMap && g_mouseScrC >= 0.0f && !g_optOpen
+    return g_pf.live && g_cursorOn && (g_cursorOnMap || (g_pf.half > 0.0f && g_pf.ground)) && g_mouseScrC >= 0.0f && !g_optOpen
         && !sb_placing() && !sb_super_armed() && !eh_power_glyph_is_pointer()
         && (g_pf.half > 0.0f || pf_state() != PF_KEEP);
 }
