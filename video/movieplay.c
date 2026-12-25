@@ -408,7 +408,8 @@ int mov_play(SDL_Window *win, const char *path, const MOV_Opts *opts,
     int head = 0, count = 0;          /* the ring                                   */
     int decoded = 0, shown = -1, eof = 0, use_audio_clock = 0;
     long pushed = 0;
-    unsigned int wall0, video_end_ms = 0, drain_start_ms = 0;
+    unsigned int wall0, wall_last, video_end_ms = 0, drain_start_ms = 0;
+    long silent_ms = 0;               /* time that went by with no sound to tell it */
     int i;
 
     if (!opts) opts = &zero_opts;
@@ -491,6 +492,7 @@ int mov_play(SDL_Window *win, const char *path, const MOV_Opts *opts,
 
     snd_open(audio, rate, channels);
     wall0 = SDL_GetTicks();
+    wall_last = wall0;
 
     for (;;) {
         SDL_Event e;
@@ -530,8 +532,20 @@ int mov_play(SDL_Window *win, const char *path, const MOV_Opts *opts,
         played = snd_played(audio);
         if (played >= 0 && pushed > 0) {
             use_audio_clock = 1;
-            clock_ms = mov_pcm_ms(played, (long)rate * channels * 2);
-            csrc = "audio";
+            /* THE SOUND CAN END BEFORE THE PICTURE, and a clock read off it then stands
+               still for ever: the next frame was never due and the film hung on the one
+               before it until Escape. When every sample handed over has been heard and
+               there is no room to decode more (or nothing left to decode), no sound is
+               coming until a frame is shown, so the time goes on by the wall. What it adds
+               stays added, so a film with a silent stretch in the middle keeps its pace. */
+            const int dry = snd_drained(audio);
+            const Uint32 wall_now = SDL_GetTicks();
+            if ((eof || count == MOV_RING) && count > 0
+                && (dry >= 0 ? dry : played >= pushed))
+                silent_ms += (long)(wall_now - wall_last);
+            wall_last = wall_now;
+            clock_ms = mov_pcm_ms(played, (long)rate * channels * 2) + silent_ms;
+            csrc = silent_ms ? "audio+wall" : "audio";
         } else {
             clock_ms = (long)(SDL_GetTicks() - wall0);
             csrc = "wall";

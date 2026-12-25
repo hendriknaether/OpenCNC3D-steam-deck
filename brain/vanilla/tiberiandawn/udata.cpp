@@ -21,6 +21,9 @@
 // The complete diff against upstream is brain/patches/vanilla-opencnc3d.patch,
 // and NOTICE.md lists every modified file.
 //
+//
+// MODIFIED again in December 2026 (this fork): the primary factory hands out every vehicle
+// its owner can build, whichever side the factory was made for.
 
 /* $Header:   F:\projects\c&c\vcs\code\udata.cpv   2.17   16 Oct 1995 16:50:42   JOE_BOSTIC  $ */
 /***********************************************************************************************
@@ -1713,21 +1716,34 @@ ObjectClass* UnitTypeClass::Create_One_Of(HouseClass* house) const
 BuildingClass* UnitTypeClass::Who_Can_Build_Me(bool intheory, bool legal, HousesType house) const
 {
     BuildingClass* anybuilding = NULL;
+    BuildingClass* leader = NULL;
 
     for (int index = 0; index < Buildings.Count(); index++) {
         BuildingClass* building = Buildings.Ptr(index);
 
         if (building && !building->IsInLimbo && building->House->Class->House == house
             && building->Class->ToBuild == RTTI_UNITTYPE && building->Mission != MISSION_DECONSTRUCTION
-            && ((1L << building->ActLike) & Ownable) && (!legal || building->House->Can_Build(Type, building->ActLike))
             && (intheory || !building->In_Radio_Contact())) {
 
-            if (building->IsLeader)
-                return (building);
-            anybuilding = building;
+            /*
+            **	OpenCNC3D: a captured factory keeps the side it was built for (ActLike), so the
+            **	test below never let it hand out a vehicle only its new owner's side builds, and
+            **	making it the primary one changed nothing for those. The primary factory hands
+            **	out every vehicle its owner can build at all; whether they can is still asked of
+            **	the factories of the right side.
+            */
+            if (building->IsLeader && !building->IsPowerOff)
+                leader = building;
+
+            if (((1L << building->ActLike) & Ownable)
+                && (!legal || building->House->Can_Build(Type, building->ActLike))) {
+                if (building->IsLeader)
+                    return (building);
+                anybuilding = building;
+            }
         }
     }
-    return (anybuilding);
+    return ((anybuilding && leader && !intheory) ? leader : anybuilding);
 }
 
 /***********************************************************************************************

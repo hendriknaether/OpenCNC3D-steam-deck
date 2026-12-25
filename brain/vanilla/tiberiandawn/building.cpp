@@ -44,6 +44,9 @@
 // The complete diff against upstream is brain/patches/vanilla-opencnc3d.patch,
 // and NOTICE.md lists every modified file.
 //
+//
+// MODIFIED again in December 2026 (this fork): a power plant cannot be switched off by its
+// owner, and a captured factory is no longer the primary one of its new owner.
 
 // MODIFIED for OpenCNC3D fair skirmish difficulty, 19 October 2026.
 // Uses ordinary skirmish purchase/refund and prerequisite rules for computer structures; preserves campaign behavior.
@@ -3998,6 +4001,7 @@ bool BuildingClass::Captured(HouseClass* newowner)
         HouseClass* oldowner = House; // Added for RA AI in TD. ST - 7/26/2019 9:25AM
 
         IsCaptured = true;
+        IsLeader = false; // OpenCNC3D: the old owner's primary factory is not the new owner's choice
         TechnoClass::Captured(newowner);
 
 #ifdef USE_RA_AI
@@ -5875,6 +5879,8 @@ bool BuildingClass::Passes_Proximity_Check(CELL homecell)
 bool BuildingClass::Toggle_Power(void)
 {
     if(!IsActive||IsInLimbo||Strength<=0||Mission==MISSION_CONSTRUCTION||Mission==MISSION_DECONSTRUCTION||Class->IsWall)return false;
+    /* A power plant is the supply, not a consumer: switched off it only cost its owner. */
+    if(!IsPowerOff&&(*this==STRUCT_POWER||*this==STRUCT_ADVANCED_POWER))return false;
     int oldpower=Power_Output(),olddrain=Power_Drain();
     IsPowerOff=!IsPowerOff;
     House->Adjust_Power(Power_Output()-oldpower);

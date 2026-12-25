@@ -175,6 +175,22 @@ static bool mesh_store_holds_at(const char* file, int line, GLuint vbo, size_t b
     return ok;
 }
 #define mesh_store_holds(...) mesh_store_holds_at(__FILE__, __LINE__, __VA_ARGS__)
+/* THE SMALL KEPT STORES ARE ASKED TOGETHER. A building coming apart leaves its pieces lying
+   a hundred at a time, each in a store of its own, and each was asked after: 195 questions
+   in one frame. A driver out of memory fails the fills after the one that failed as well,
+   so the first small store of a frame is asked, and after it one for every 4 MB. */
+static bool mesh_kept_store_holds(GLuint vbo, size_t bytes) {
+    static int frame = -1;
+    static size_t since = 0;
+    const size_t SMALL = 256u * 1024u, EVERY = 4u * 1024u * 1024u;
+    if (bytes <= SMALL && frame == g_drawFrameSerial && since + bytes <= EVERY
+        && mesh_perf_switch("OPENCNC3D_MESH_SMALL_STORES_TOGETHER")) {
+        since += bytes;
+        return true;
+    }
+    frame = g_drawFrameSerial; since = 0;
+    return mesh_store_holds(vbo, bytes, false);
+}
 /* A wreck has hundreds of tiny ranges. Collect one body's loop in its original
    order, upload its unchanged world-space vertices once, and bind the arrays once.
    Only culling/lining offset vary inside these scopes; shader, blend, depth and
@@ -1465,7 +1481,7 @@ struct MeshBatch {
         /* A kept store is new every time and always asked; the per-frame and stream
            stores are refilled every frame at much the same size and are asked only
            when they grow past what they have already been seen to hold. */
-        if (!mesh_store_holds(entry.vbo, entry.bytes, !keep)) {
+        if (keep ? !mesh_kept_store_holds(entry.vbo, entry.bytes) : !mesh_store_holds(entry.vbo, entry.bytes)) {
             g_meshVerified.erase(entry.vbo);
             gr_glDeleteBuffers(1,&entry.vbo); entry.vbo=0;
             if(frameStore) {

@@ -33,6 +33,9 @@
 // The complete diff against upstream is brain/patches/vanilla-opencnc3d.patch,
 // and NOTICE.md lists every modified file.
 //
+//
+// MODIFIED again in December 2026 (this fork): Follow_Tactical, the view's part of Draw_It
+// without its painting.
 
 // MODIFIED for OpenCNC3D fair skirmish difficulty, 19 October 2026.
 // Maintains per-house exploration for skirmish computers through the normal reveal path.
@@ -2181,6 +2184,16 @@ bool DisplayClass::Push_Onto_TacMap(COORDINATE& source, COORDINATE& dest)
 ObjectClass* DisplayClass::Cell_Object(CELL cell, int x, int y)
 {
     return (*this)[cell].Cell_Object(x, y);
+}
+
+/* OpenCNC3D: the view goes where it was sent, which Draw_It below does on the way to drawing. */
+void DisplayClass::Follow_Tactical(void)
+{
+    if (DesiredTacticalCoord != TacticalCoord) {
+        ScenarioInit++;
+        Set_Tactical_Position(DesiredTacticalCoord);
+        ScenarioInit--;
+    }
 }
 
 /***********************************************************************************************

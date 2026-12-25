@@ -1020,6 +1020,8 @@ struct RockDyn {
     float pp[3], pq[4];                 /* the pose at the start of this tick         */
     int   still;
     bool  sleep, gone;
+    float rest[3];                      /* where it was a second ago (rock_tick)      */
+    int   restAt;
 };
 static std::vector<RockDyn> g_rockDyn;
 struct RockPulse { float cx, cz, hw, hh; };
@@ -1079,6 +1081,7 @@ static int rock_wake(int id)
     if (id < 0 || id >= (int)g_rockDynOf.size() || g_rockIdModel[id] < 0) return -1;
     if (g_rockDynOf[id] >= 0) {
         RockDyn& d = g_rockDyn[g_rockDynOf[id]];
+        if (d.sleep) d.restAt = 0;
         d.sleep = false; d.still = 0;
         return g_rockDynOf[id];
     }
@@ -1098,7 +1101,7 @@ static int rock_wake(int id)
     d.q[0] = cosf(0.5f * th); d.q[1] = 0.0f; d.q[2] = sinf(0.5f * th); d.q[3] = 0.0f;
     for (int k = 0; k < 3; k++) { d.v[k] = d.w[k] = 0.0f; d.pp[k] = d.p[k]; }
     for (int k = 0; k < 4; k++) d.pq[k] = d.q[k];
-    d.still = 0; d.sleep = false; d.gone = false;
+    d.still = 0; d.sleep = false; d.gone = false; d.restAt = 0;
     g_rockDynOf[id] = (int)g_rockDyn.size();
     g_rockDyn.push_back(d);
     return g_rockDynOf[id];
@@ -1465,6 +1468,21 @@ static void rock_tick(void)
         for (int k = 0; k < 4; k++) d.pq[k] = d.q[k];
         if (d.gone || d.sleep) continue;
         for (int s2 = 0; s2 < 4 && !d.sleep; s2++) rock_step(d, dt);
+        /* AND WHAT GETS NOWHERE IS AT REST. A stone pressed against a steep face, or
+           against the edge of the map, keeps a speed the threshold in rock_step never lets
+           under it while it goes nowhere at all, and it was solved for ever. */
+        if (d.sleep) continue;
+        if (d.restAt == 0) {
+            for (int k = 0; k < 3; k++) d.rest[k] = d.p[k];
+            d.restAt = 1;
+        } else if (++d.restAt > 15) {
+            const float mx = d.p[0] - d.rest[0], my = d.p[1] - d.rest[1], mz = d.p[2] - d.rest[2];
+            if (mx * mx + my * my + mz * mz < 0.02f * 0.02f) {
+                d.sleep = true;
+                for (int k = 0; k < 3; k++) d.v[k] = d.w[k] = 0.0f;
+            }
+            d.restAt = 0;
+        }
     }
     /* a rock that comes to rest where a structure now stands is under it, and one
        that lands in water has sunk */

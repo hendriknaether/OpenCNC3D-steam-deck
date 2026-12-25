@@ -23,6 +23,8 @@
 // The complete diff against upstream is brain/patches/vanilla-opencnc3d.patch,
 // and NOTICE.md lists every modified file.
 //
+//
+// MODIFIED again in December 2026 (this fork): declares Follow_Tactical.
 
 /* $Header:   F:\projects\c&c\vcs\code\display.h_v   2.15   16 Oct 1995 16:47:42   JOE_BOSTIC  $ */
 /***********************************************************************************************
@@ -256,6 +258,9 @@ public:
     **	This is the coordinate that the tactical map should be in at next available opportunity.
     */
     COORDINATE DesiredTacticalCoord;
+
+    /* OpenCNC3D: what Draw_It does to the view, without the drawing. */
+    void Follow_Tactical(void);
 
     /*
     **	If something in the tactical map is to be redrawn, this flag is set to true.

@@ -12,6 +12,9 @@
 // distributed with this program. You should have received a copy of the
 // GNU General Public License along with permitted additional restrictions
 // with this program. If not, see https://github.com/electronicarts/CnC_Remastered_Collection
+//
+// MODIFIED for this fork of OpenCNC3D in December 2026. This is not EA's original file.
+// Declares TeamClass::Can_Reach (team.cpp).
 
 /* $Header:   F:\projects\c&c\vcs\code\team.h_v   2.16   16 Oct 1995 16:48:04   JOE_BOSTIC  $ */
 /***********************************************************************************************
@@ -244,6 +247,7 @@ private:
     void Coordinate_Unload(void);
     bool Coordinate_Regroup(void);
     void Coordinate_Attack(void);
+    bool Can_Reach(TechnoClass const* target) const;
     void Coordinate_Move(void);
     void Coordinate_Conscript(FootClass* unit);
     //		void Control(FootClass *, bool initial=false);

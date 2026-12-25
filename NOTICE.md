@@ -35,7 +35,7 @@ corresponds to is pinned in `brain/patches/UPSTREAM.txt`.
 **This program contains modified versions of EA's GPL source.** There are TWO
 modified copies in this repository and both are covered here.
 
-**1. `brain/vanilla/`, the source used by the standard brain builds.** The following 87 upstream files are modified:
+**1. `brain/vanilla/`, the source used by the standard brain builds.** The following 89 upstream files are modified:
 
     common/CMakeLists.txt
     common/load.cpp
@@ -120,6 +120,8 @@ modified copies in this repository and both are covered here.
     tiberiandawn/sidebar.cpp
     tiberiandawn/special.h
     tiberiandawn/startup.cpp
+    tiberiandawn/team.cpp
+    tiberiandawn/team.h
     tiberiandawn/techno.cpp
     tiberiandawn/techno.h
     tiberiandawn/udata.cpp

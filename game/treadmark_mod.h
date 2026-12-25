@@ -131,6 +131,7 @@ static GLuint g_tmTex = 0;
 static GLuint g_tmTexA = 0;
 static int    g_tmRedSegs = 0, g_tmBloodHits = 0;
 static bool infdeath_blood_at(float x, float z, float rad);   /* infdeath_mod.h */
+static bool shover_unseen(const SimObject& o);                 /* foliage3d_mod.h */
 static int    g_tmDrawnSegs = 0;    /* last drawn frame, for the dump line */
 
 /* ---- the tier switch, asked once so both halves agree -------------------------- */
@@ -200,6 +201,21 @@ static void treadmark_note_tick(void)
         if (water_is_boat(o) || (g_raModule && ant3d::type(o.type))) continue;
 
         const int key = smooth_key(o);
+        /* A VEHICLE THE PLAYER CANNOT SEE PRINTS NOTHING (shover_unseen, foliage3d_mod.h):
+           an enemy's cloaked Stealth Tank drew its own way across the map. What it printed
+           before it cloaked stays on the ground and fades as any track does, under a key no
+           vehicle has, so that where it shows itself again is not joined to it. */
+        if (shover_unseen(o)) {
+            std::map<int, TMarkTrail>::iterator seen = g_tmTrail.find(key);
+            if (seen != g_tmTrail.end()) {
+                if (!seen->second.pts.empty()) {
+                    static int g_tmLeft = 0;
+                    g_tmTrail[-1000000000 - (g_tmLeft++ % 1000000)] = seen->second;
+                }
+                g_tmTrail.erase(seen);
+            }
+            continue;
+        }
         TMarkTrail& tr = g_tmTrail[key];
 
         /* THROUGH A BODY OR ITS BLOOD: from now its tracks are laid red (tmark_blood) */

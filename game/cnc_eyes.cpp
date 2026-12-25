@@ -14750,6 +14750,57 @@ static void draw_tiberium_solid(void)
     }
 }
 
+/* THE MARKS OUTSIDE THE PICTURE. Craters, scorch marks and aprons stay for a whole match,
+   and each one was worked out and sent to the card every frame wherever the camera stood: a
+   long match holds hundreds. Built from the matrices the pass is about to draw with, so it
+   is right for whatever picture that is. A mark is a ball round its cell's middle. */
+struct MarkCull {
+    float pl[5][4];                     /* left, right, bottom, top, behind the eye */
+    MarkCull()
+    {
+        float mv[16], pr[16], m[16];
+        glGetFloatv(GL_MODELVIEW_MATRIX, mv);
+        glGetFloatv(GL_PROJECTION_MATRIX, pr);
+        for (int c = 0; c < 4; c++)
+            for (int r = 0; r < 4; r++) {
+                m[c * 4 + r] = 0.0f;
+                for (int k = 0; k < 4; k++) m[c * 4 + r] += pr[k * 4 + r] * mv[c * 4 + k];
+            }
+        for (int c = 0; c < 4; c++) {
+            pl[0][c] = m[c * 4 + 3] + m[c * 4];
+            pl[1][c] = m[c * 4 + 3] - m[c * 4];
+            pl[2][c] = m[c * 4 + 3] + m[c * 4 + 1];
+            pl[3][c] = m[c * 4 + 3] - m[c * 4 + 1];
+            pl[4][c] = m[c * 4 + 3] + m[c * 4 + 2];
+        }
+        for (int i = 0; i < 5; i++) {
+            const float l = sqrtf(pl[i][0] * pl[i][0] + pl[i][1] * pl[i][1] + pl[i][2] * pl[i][2]);
+            if (l > 1e-12f) for (int c = 0; c < 4; c++) pl[i][c] /= l;
+        }
+    }
+    /* reach: how many cells past its own the mark is painted */
+    bool out(int cx, int cy, float reach) const
+    {
+        const float x = (float)cx + 0.5f, z = (float)cy + 0.5f;
+        const float y0 = terrain_cell_corner_y(cx, cy, cx, cy), y1 = terrain_cell_corner_y(cx, cy, cx + 1, cy + 1);
+        const float y = 0.5f * (y0 + y1);
+        /* the ground it lies on can stand higher or lower than its own middle */
+        const float r = 0.75f + 1.5f * reach + fabsf(y1 - y0) + 1.0f;
+        for (int i = 0; i < 5; i++)
+            if (pl[i][0] * x + pl[i][1] * y + pl[i][2] * z + pl[i][3] < -r) return true;
+        return false;
+    }
+};
+static int g_markCullOff = -1;          /* OPENCNC3D_MARKCULL=0 draws them all, the A/B */
+static bool mark_cull_on(void)
+{
+    if (g_markCullOff < 0) {
+        const char* e = getenv("OPENCNC3D_MARKCULL");
+        g_markCullOff = (e && !atoi(e)) ? 1 : 0;
+    }
+    return !g_markCullOff;
+}
+
 /* THE REMASTERED BUILDING APRONS, Enhanced only (bibenh_mod.h): every apron cell on the
    same four terrain corners and the same SW-NE split draw_smudges uses, with the same
    polygon offset in place of a lift, three times over. First the COVER pass: the painted
@@ -14760,12 +14811,12 @@ static void draw_tiberium_solid(void)
    UNDER TIER 2 the same cells are drawn ONCE, through BIBENH_FS, which reads the ground
    under each pixel so the multiply cannot tint a road pink (bibenh_mod.h); the passes
    are Tier 1's answer and the fallback. */
-static void bibenh_cells(const std::vector<SmudgeCell>& cells, int b, bool shaded, float du, float dv, int wc, int hc)
+static void bibenh_cells(const std::vector<SmudgeCell>& cells, const MarkCull* cull, int b, bool shaded, float du, float dv, int wc, int hc)
 {
     for (size_t i = 0; i < cells.size(); i++) {
         const SmudgeCell& sc = cells[i];
         /* SmudgeType BIB1..3 are 12..14, and BIB1 is the 4-wide one */
-        if ((int)sc.type != 12 + b || !cell_shown(sc.x, sc.y))
+        if ((int)sc.type != 12 + b || !cell_shown(sc.x, sc.y) || (cull && cull->out(sc.x, sc.y, 0.0f)))
             continue;
         const int frame = (int)sc.data;
         const int col = frame % wc, row = frame / wc;
@@ -14863,6 +14914,8 @@ static void bibenh_probe(const int r[4], std::vector<float>& px)
 static void draw_bibenh(const BibEnhTheater* be, const std::vector<SmudgeCell>& cells = g_smudges,
                         bool painted = false)
 {
+    const MarkCull markCull;
+    const MarkCull* const cull = mark_cull_on() ? &markCull : NULL;
     if (g_fx.bib_enh_strength <= 0.0f) return;
     /* Temperate aprons retain the substrate and honour the saved cover dial,
        as the accepted RA grass reference does. Only explicitly painted looks
@@ -14923,7 +14976,7 @@ static void draw_bibenh(const BibEnhTheater* be, const std::vector<SmudgeCell>& 
             glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_2D, A.cover);
             glBegin(GL_TRIANGLES);
-            bibenh_cells(cells, b, true, (float)g_beCell / (float)A.texw,
+            bibenh_cells(cells, cull, b, true, (float)g_beCell / (float)A.texw,
                          (float)g_beCell / (float)A.texh, A.wcells, A.hcells);
             glEnd();
         }
@@ -14946,7 +14999,7 @@ static void draw_bibenh(const BibEnhTheater* be, const std::vector<SmudgeCell>& 
             const BibEnhApron& A = be->ap[b];
             glBindTexture(GL_TEXTURE_2D, cover ? A.cover : A.mult);
             glBegin(GL_TRIANGLES);
-            bibenh_cells(cells, b, cover, (float)g_beCell / (float)A.texw,
+            bibenh_cells(cells, cull, b, cover, (float)g_beCell / (float)A.texw,
                          (float)g_beCell / (float)A.texh, A.wcells, A.hcells);
             glEnd();
         }
@@ -15057,6 +15110,8 @@ static void draw_decalenh(const DecalEnhTheater* de, const std::vector<SmudgeCel
     glDepthMask(GL_FALSE);
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
     glEnable(GL_BLEND);
+    const MarkCull cull;
+    const bool culls = mark_cull_on();
 
     glBindTexture(GL_TEXTURE_2D, (snow && de->sootSnow) ? de->sootSnow : de->soot);
     glBlendFunc(GL_DST_COLOR, GL_SRC_COLOR);
@@ -15064,7 +15119,8 @@ static void draw_decalenh(const DecalEnhTheater* de, const std::vector<SmudgeCel
     for (size_t i = 0; i < cells.size(); i++) {
         const SmudgeCell& sc = cells[i];
         if (!decalenh_has(de, sc.type, sc.data) || !(de->layers[sc.type] & DECALENH_SOOT)
-            || !cell_shown(sc.x, sc.y) || (cover && smudge_cell_covered(sc)))
+            || !cell_shown(sc.x, sc.y) || (culls && cull.out(sc.x, sc.y, (float)half))
+            || (cover && smudge_cell_covered(sc)))
             continue;
         g_deStat.cells++;
         const float sx = (float)(sc.data * sslot + g_deSootGutter);
@@ -15090,7 +15146,8 @@ static void draw_decalenh(const DecalEnhTheater* de, const std::vector<SmudgeCel
     for (size_t i = 0; i < cells.size(); i++) {
         const SmudgeCell& sc = cells[i];
         if (!decalenh_has(de, sc.type, sc.data) || !(de->layers[sc.type] & DECALENH_BODY)
-            || !cell_shown(sc.x, sc.y) || (cover && smudge_cell_covered(sc)))
+            || !cell_shown(sc.x, sc.y) || (culls && cull.out(sc.x, sc.y, 0.0f))
+            || (cover && smudge_cell_covered(sc)))
             continue;
         if (!(de->layers[sc.type] & DECALENH_SOOT))
             g_deStat.cells++;
@@ -15207,10 +15264,12 @@ static void draw_smudges(void)
        colour REPLACE and MODULATE were indistinguishable and this pass is no longer
        immune to whatever env the previous pass left bound. */
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    const MarkCull cull;
+    const bool culls = mark_cull_on();
     glBegin(GL_TRIANGLES);   /* the ground's own split; see the vertex block below */
     for (size_t i = 0; i < g_smudges.size(); i++) {
         const SmudgeCell& sc = g_smudges[i];
-        if (!cell_shown(sc.x, sc.y))
+        if (!cell_shown(sc.x, sc.y) || (culls && cull.out(sc.x, sc.y, 0.0f)))
             continue;
 
         const bool isBib = (sc.type >= 12);
@@ -26189,7 +26248,13 @@ static void update_cursor(int fbw, int fbh)
     if (g_selCount == 0 && (g_sbRepairOn || g_sbSellOn || g_sbPowerOn)) {
         const SimObject* po = (picked >= 0) ? &g_objects[picked] : NULL;
         const bool ownB = po && !hostile && po->kind == K_BUILDING;
-        if(g_sbPowerOn){cur_set(ownB?MOUSE_REPAIR:MOUSE_NO_REPAIR);}
+        if(g_sbPowerOn){
+            /* a power plant is not switched off (BuildingClass::Toggle_Power), so the
+               pointer says no over one; one a saved game holds off can be switched on */
+            const bool plant = ownB && !g_raModule && po->poweroff == 0
+                               && (!strcmp(po->type,"NUKE")||!strcmp(po->type,"NUK2"));
+            cur_set(ownB&&!plant?MOUSE_REPAIR:MOUSE_NO_REPAIR);
+        }
         else if (g_sbRepairOn) {
             cur_set((ownB && po->str < po->maxstr) ? MOUSE_REPAIR : MOUSE_NO_REPAIR);
         } else {
@@ -28331,6 +28396,46 @@ static void vis_push_mode(void)
     cam_apply_option();
 }
 
+/* INTO AND OUT OF CLASSIC THE GROUND STAYS WHERE IT IS. The camera is one pair of numbers
+   for every mode, and the modes put it in different places: Classic in the middle of the
+   map it shows, which ends at the sidebar, the 3D ones in the middle of the window, at the
+   height of the ground there. The picture jumped by up to three cells each way. What is
+   under the middle of the window before the change is put back under it after; and a change
+   back with the view not moved in between puts back the very numbers it had, so going to
+   and fro at the edge of the map, where a view may have to give way, wanders nowhere. */
+struct ViewHold {
+    bool  had;
+    int   was;
+    float wx, wz, camX, camZ;
+    ViewHold() : had(false), was(fx_mode_of(&g_fx)), wx(0.0f), wz(0.0f), camX(g_camX), camZ(g_camZ)
+    {
+        if (g_gridW > 0 && g_gridH > 0 && g_fbW > 0 && g_fbH > 0)
+            had = screen_to_world(0.5f * (float)g_fbW, 0.5f * (float)g_fbH, g_fbW, g_fbH, &wx, &wz);
+    }
+    void keep(void) const
+    {
+        static int   backMode = -1, nowMode = -1;
+        static float backX, backZ, nowX, nowZ;
+        const int now = fx_mode_of(&g_fx);
+        if (!had || now == was || (now != FX_MODE_CLASSIC && was != FX_MODE_CLASSIC)) return;
+        const bool back = backMode >= 0 && nowMode == was && camX == nowX && camZ == nowZ
+                          && (backMode == FX_MODE_CLASSIC) == (now == FX_MODE_CLASSIC);
+        if (back) {
+            g_camX = backX; g_camZ = backZ;
+        } else {
+            /* (more than once, for the ground under the middle can stand at another height) */
+            for (int k = 0; k < 4; k++) {
+                float x, z;
+                if (!screen_to_world(0.5f * (float)g_fbW, 0.5f * (float)g_fbH, g_fbW, g_fbH, &x, &z)) break;
+                g_camX += wx - x; g_camZ += wz - z;
+            }
+        }
+        clamp_camera(g_fbW, g_fbH);
+        backMode = was; backX = camX; backZ = camZ;
+        nowMode = now; nowX = g_camX; nowZ = g_camZ;
+    }
+};
+
 /* THE VISUALS SCREEN'S WHOLE BLOCK, APPLIED.
  *
  *  EVERY MODE'S SETTINGS go into its own entry in FxState::mode_row, so a change made on
@@ -28349,6 +28454,7 @@ static void vis_push_mode(void)
 static void opt_apply_visuals(void* user, const DOPT_Visuals* v)
 {
     int m, r;
+    const ViewHold hold;
     (void)user;
     if (!v) return;
     const int mode = (g_gunGraphicsBeforeMatch < 0 && v->mode >= 0 && v->mode < DOPT_MODE_COUNT)
@@ -28395,6 +28501,7 @@ static void opt_apply_visuals(void* user, const DOPT_Visuals* v)
     g_fx.show_stats = v->fps ? 1 : 0;
     vis_push_mode();
     opt_apply_display(v);
+    hold.keep();
     game_diagnostics_configuration();
 }
 
@@ -31212,8 +31319,11 @@ static int strip_dimw_vehicle(const SimObject& o)
     if (g_raModule)
         return o.kind == K_VESSEL ? 0 : o.dimw;
     const int mi = mesh_for(o);
+    /* Not on the cartridge (the S.S.M. Launcher, the Visceroid): no length of its own to
+       read, but the engine has the 1995 one. Without a bar a selected one showed no health
+       at all. */
     if (mi < 0)
-        return 0;                         /* no model, no bar; do not guess a length */
+        return o.dimw;
     return cart_dimw_for_mesh(mi);
 }
 
@@ -33382,10 +33492,20 @@ static void draw_object_mesh(int mi, const SimObject& o, int pass)
        of the cartridge mesh, whose clips the fixed one carries unchanged. */
     const int baseMi = n64fix_mesh_for(mi, o);
     g_n64fixLast = (baseMi != mi);
-    draw_mesh(baseMi, o.wx, o.wz, draw_heading(o), pass,
-              draw_turret_heading(o), rotor_spin(o), mesh_house(o),
-              construction_frac(o), lift, false, wobble_of(o),
-              object_anim_t(mi, o));
+    /* the S.S.M. Launcher standing in under N64 without the rounds it has fired */
+    size_t still[4][2];
+    int stills = 0;
+    if (o.kind == K_UNIT && !strcmp(o.type, "MLRS") && evhc_ssml_stands_in()) {
+        const int m = evhc_model_of(o.type);
+        if (m >= 0 && evhc_meshes_ok(g_evhc[m]) && g_evhc[m].m.mesh[EBM_INTACT] == baseMi)
+            stills = evhc_ssml_still_parts(g_evhc[m], o.ammo, still, 4);
+    }
+    for (int part = 0; part < (stills ? stills : 1); part++)
+        draw_mesh(baseMi, o.wx, o.wz, draw_heading(o), pass,
+                  draw_turret_heading(o), rotor_spin(o), mesh_house(o),
+                  construction_frac(o), lift, false, wobble_of(o),
+                  object_anim_t(mi, o), NULL, stills ? still[part][0] : 0,
+                  stills ? still[part][1] : 0);
     g_fanTex = -1;
     g_treadNow = 0.0f;
     /* The texture-book list, on top of the building it belongs to. A building still going
@@ -36813,6 +36933,7 @@ static void draw_frame(int fbw, int fbh)
     /* TAA: the overlays from here to the seam are drawn without the jitter and take the
        current frame where they stand (fx_post.h, fx_taa_overlays_begin). */
     fx_taa_overlays_begin();
+    fx_overlay_colour_keep();   /* and what the shimmer of a cloaked vehicle leaves alone */
 
     /* 7: the placement overlay, last so nothing hides it */
     if (g_diamonds)

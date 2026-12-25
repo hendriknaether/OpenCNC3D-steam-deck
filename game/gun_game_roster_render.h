@@ -6,11 +6,12 @@
 // THE FUNPARK DINOSAURS take the same road. TREX, TRIC, STEG and RAPT have no model on
 // the cartridge or in the remaster set, so the 3D modes stand their 1995 SHP frames up as
 // cards, the frame the engine itself would draw (facing and walk or bite stage) and the
-// same art Classic draws, rather than a grey fallback box.
+// same art Classic draws, rather than a grey fallback box. The VISCEROID is one of them:
+// the cartridge left it out too, and it stood on the tiberium as a box in house colour.
 static bool td_dino_name(const char* code)
 {
     return !strcmp(code, "TREX") || !strcmp(code, "TRIC") || !strcmp(code, "STEG")
-        || !strcmp(code, "RAPT");
+        || !strcmp(code, "RAPT") || !strcmp(code, "VICE");
 }
 
 static bool card_layer_name(const char* code)

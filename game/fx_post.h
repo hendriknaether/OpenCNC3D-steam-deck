@@ -3102,6 +3102,41 @@ static void fx_overlay_depth_keep(void)
     g_fxOvDepthOk = 1;
 }
 
+/* AND THE WORLD'S PICTURE BEFORE THEM, on a frame with a cloaking vehicle only. The
+   selection brackets, the range rings and the pointer write no depth, so the copy above
+   says nothing of them, and the shimmer smeared a pointer over a cloaked Stealth Tank into
+   dashes and drew bits of the box beside it on the tank. A pixel whose colour is not the
+   one kept here belongs to an overlay: the shimmer neither moves it nor takes from it. */
+static GLuint g_fxOvColour = 0;
+static int    g_fxOvColourW = 0, g_fxOvColourH = 0, g_fxOvColourHdr = -1;
+static int    g_fxOvColourOk = 0;
+static void fx_overlay_colour_keep(void)
+{
+    g_fxOvColourOk = 0;
+    if (!g_fxActive || !g_fxScene.fbo || !g_fxCloakMask || !g_fxCloakMask(NULL, NULL, 0)) return;
+    static const int off = [](){ const char* e = getenv("OPENCNC3D_OVERLAY_COLOUR");
+                                 return e && !strcmp(e, "0") ? 1 : 0; }();
+    GLint fbo = 0, bound = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
+    if (off || (GLuint)fbo != g_fxScene.fbo) return;
+    const int w = g_fxScene.w, h = g_fxScene.h, hdr = g_fxScene.hdr ? 1 : 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
+    if (!g_fxOvColour) glGenTextures(1, &g_fxOvColour);
+    glBindTexture(GL_TEXTURE_2D, g_fxOvColour);
+    if (g_fxOvColourW != w || g_fxOvColourH != h || g_fxOvColourHdr != hdr) {
+        glTexImage2D(GL_TEXTURE_2D, 0, hdr ? GL_RGBA16F : GL_RGBA8, w, h, 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        g_fxOvColourW = w; g_fxOvColourH = h; g_fxOvColourHdr = hdr;
+    }
+    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)bound);
+    g_fxOvColourOk = 1;
+}
+
 /* The pixels the overlays changed the depth of, marked in the ground-normal target the
    light pass and the occlusion read: alpha 0, as nothing drew there (so the pixel itself
    is lit exactly as before), and the colour magenta, which no normal writer leaves under
@@ -4775,6 +4810,14 @@ static const FxRT* fx_cloak_shimmer_apply(const FxRT* src, int rw, int rh)
             "uniform sampler2D uSceneDepth;\n"
             "uniform sampler2D uOvDepth;\n"
             "uniform int uOvOn;\n"
+            "uniform sampler2D uScene;\n"
+            "uniform sampler2D uOvColour;\n"
+            "uniform int uOvColOn;\n"
+            "bool overlay(vec2 t){\n"
+            "    if(uOvColOn==0)return false;\n"
+            "    vec3 d=abs(texture2D(uScene,t).rgb-texture2D(uOvColour,t).rgb);\n"
+            "    return max(d.r,max(d.g,d.b))>0.004;\n"
+            "}\n"
             "uniform float uTime;\n"
             "float cloakShade(float b){return uLin>0.5?pow(b,2.2):b;}\n"
             "vec4 cloakMask(vec2 t){\n"
@@ -4786,7 +4829,7 @@ static const FxRT* fx_cloak_shimmer_apply(const FxRT* src, int rw, int rh)
             "    vec4 m=cloakMask(uv);\n"
             "    vec4 c=texture2D(uTex,uv);\n"
             "    float w=1.0-m.r;\n"
-            "    if(w<=0.002&&m.b>=0.998){gl_FragColor=c;return;}\n"
+            "    if((w<=0.002&&m.b>=0.998)||overlay(uv)){gl_FragColor=c;return;}\n"
             "    bool left=m.g<0.5;\n"
             "    vec2 p=floor(gl_FragCoord.xy/uPix);\n"
             "    float i=mod(p.x+3.0*p.y+(left?-uStep:uStep),8.0);\n"
@@ -4798,6 +4841,7 @@ static const FxRT* fx_cloak_shimmer_apply(const FxRT* src, int rw, int rh)
                them drew (its depth is nearer than the world's), the pixel keeps its own */
             "    if(uOvOn==1&&texture2D(uSceneDepth,q/uSize).r<texture2D(uOvDepth,q/uSize).r)\n"
             "        q=gl_FragCoord.xy;\n"
+            "    if(overlay(q/uSize))q=gl_FragCoord.xy;\n"
             "    vec4 d=texture2D(uTex,q/uSize);\n"
             "    float dq=cloakMask(q/uSize).b;\n"
             "    vec3 here=c.rgb*cloakShade(m.b),there=d.rgb*cloakShade(dq);\n"
@@ -4889,6 +4933,13 @@ static const FxRT* fx_cloak_shimmer_apply(const FxRT* src, int rw, int rh)
     fx_set1i(g_fxPCloakShimmer, "uOvDepth", 4);
     fx_set1i(g_fxPCloakShimmer, "uOvOn", g_fxOvDepthOk ? 1 : 0);
     fx_set1f(g_fxPCloakShimmer, "uTime", (float)step);
+    fx_set1i(g_fxPCloakShimmer, "uScene", 5);
+    fx_set1i(g_fxPCloakShimmer, "uOvColour", 6);
+    fx_set1i(g_fxPCloakShimmer, "uOvColOn", g_fxOvColourOk ? 1 : 0);
+    glActiveTexture(GL_TEXTURE6);
+    glBindTexture(GL_TEXTURE_2D, g_fxOvColourOk ? g_fxOvColour : 0);
+    glActiveTexture(GL_TEXTURE5);
+    glBindTexture(GL_TEXTURE_2D, g_fxOvColourOk ? g_fxScene.tex : 0);
     glActiveTexture(GL_TEXTURE4);
     glBindTexture(GL_TEXTURE_2D, g_fxOvDepthOk ? g_fxOvDepth : 0);
     glActiveTexture(GL_TEXTURE3);
@@ -4901,16 +4952,10 @@ static const FxRT* fx_cloak_shimmer_apply(const FxRT* src, int rw, int rh)
     glBindTexture(GL_TEXTURE_2D, src->tex);
     fx_rt_bind(&g_fxCloakOut);
     fx_fullscreen_quad();
-    glActiveTexture(GL_TEXTURE4);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE3);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE2);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, 0);
+    for (int u = 6; u >= 0; u--) {
+        glActiveTexture(GL_TEXTURE0 + u);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
     fx_glUseProgram(0);
     g_fxCloakShimmered = drawn;
     return &g_fxCloakOut;

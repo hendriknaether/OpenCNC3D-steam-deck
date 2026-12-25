@@ -25,6 +25,9 @@
 // software: you can redistribute it and/or modify it under the terms of
 // the GNU General Public License as published by the Free Software Foundation,
 // either version 3 of the License, or (at your option) any later version.
+//
+// MODIFIED again in December 2026 (this fork): the hidden 1995 picture is painted only once
+// somebody asks for it (CNC_Get_Visible_Page, or OPENCNC3D_HIDDEN_PICTURE=1).
 
 // TiberianDawn.DLL and RedAlert.dll and corresponding source code is distributed
 // in the hope that it will be useful, but with permitted additional restrictions
@@ -187,6 +190,9 @@ extern "C" __declspec(dllexport) void __cdecl CNC_Init(const char* command_line,
                                                        CNC_Event_Callback_Type event_callback);
 extern "C" __declspec(dllexport) void __cdecl CNC_Config(const CNCRulesDataStruct& rules);
 extern "C" __declspec(dllexport) void __cdecl CNC_Add_Mod_Path(const char* mod_path);
+/* OpenCNC3D: is the 1995 picture painted every tick? -1 until asked (CNC_Advance_Instance). */
+static int OpenCNC3D_HiddenPicture = -1;
+
 extern "C" __declspec(dllexport) bool __cdecl CNC_Get_Visible_Page(unsigned char* buffer_in,
                                                                    unsigned int& width,
                                                                    unsigned int& height);
@@ -727,6 +733,11 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Get_Visible_Page(unsigned char
 {
     if (!DLLExportClass::Legacy_Render_Enabled() || (buffer_in == NULL)) {
         return false;
+    }
+    if (OpenCNC3D_HiddenPicture <= 0) {
+        OpenCNC3D_HiddenPicture = 1;
+        Map.Flag_To_Redraw(true);
+        Map.Render();
     }
 
     /*
@@ -2145,8 +2156,23 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Advance_Instance(uint64 player
         GameActive = false;
     }
 
+    /*
+    ** OpenCNC3D: the 1995 picture of the whole field was painted into HidPage here on every
+    ** tick, and nothing reads it: the renderer draws from the exported state. Only what the
+    ** painting did besides is kept, the view following where it was sent. A caller that does
+    ** ask for the page (CNC_Get_Visible_Page) gets it painted from then on, and
+    ** OPENCNC3D_HIDDEN_PICTURE=1 paints it as before.
+    */
     if (DLLExportClass::Legacy_Render_Enabled()) {
-        Map.Render();
+        if (OpenCNC3D_HiddenPicture < 0) {
+            const char* painted = getenv("OPENCNC3D_HIDDEN_PICTURE");
+            OpenCNC3D_HiddenPicture = (painted && atoi(painted)) ? 1 : 0;
+        }
+        if (OpenCNC3D_HiddenPicture) {
+            Map.Render();
+        } else {
+            Map.Follow_Tactical();
+        }
     }
 
     // Sync_Delay();

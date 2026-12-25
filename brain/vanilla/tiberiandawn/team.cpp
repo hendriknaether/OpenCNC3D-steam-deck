@@ -12,6 +12,10 @@
 // distributed with this program. You should have received a copy of the
 // GNU General Public License along with permitted additional restrictions
 // with this program. If not, see https://github.com/electronicarts/CnC_Remastered_Collection
+//
+// MODIFIED for this fork of OpenCNC3D in December 2026. This is not EA's original file.
+// TeamClass::Can_Reach: a team with nothing that can fire at aircraft no longer takes
+// one in the air as its target, in Took_Damage and in Coordinate_Attack.
 
 /* $Header:   F:\projects\c&c\vcs\code\team.cpv   2.18   16 Oct 1995 16:48:34   JOE_BOSTIC  $ */
 /***********************************************************************************************
@@ -1027,6 +1031,37 @@ void TeamClass::Calc_Center(CELL& center, CELL& obj_center) const
     }
 }
 
+/*
+**	OpenCNC3D: can this member shoot at that target at all? Everything can but at an aircraft
+**	in the air, which takes an anti-aircraft weapon (TechnoClass::Can_Fire).
+*/
+static bool Can_Reach_With(FootClass const* unit, TechnoClass const* target)
+{
+    if (!target || target->What_Am_I() != RTTI_AIRCRAFT || ((AircraftClass const*)target)->Altitude == 0
+        || unit->What_Am_I() == RTTI_AIRCRAFT) {
+        return (true);
+    }
+    TechnoTypeClass const* type = unit->Techno_Type_Class();
+    return ((type->Primary != WEAPON_NONE
+             && BulletTypeClass::As_Reference(Weapons[type->Primary].Fires).IsAntiAircraft)
+            || (type->Secondary != WEAPON_NONE
+                && BulletTypeClass::As_Reference(Weapons[type->Secondary].Fires).IsAntiAircraft));
+}
+
+/*
+**	OpenCNC3D: and can any member? A team without members has nobody to say no.
+*/
+bool TeamClass::Can_Reach(TechnoClass const* target) const
+{
+    if (!Member)
+        return (true);
+    for (FootClass const* unit = Member; unit; unit = unit->Member) {
+        if (Can_Reach_With(unit, target))
+            return (true);
+    }
+    return (false);
+}
+
 /***********************************************************************************************
  * TeamClass::Took_Damage -- Informs the team when the team member takes damage.               *
  *                                                                                             *
@@ -1055,7 +1090,13 @@ void TeamClass::Took_Damage(FootClass*, ResultType result, TechnoClass* source)
             // Should run to a better hiding place or disband into a group of hunting units.
         } else {
 
-            if (source && !Is_A_Member(source) && Member && Member->What_Am_I() != RTTI_AIRCRAFT) {
+            /*
+            **	OpenCNC3D: nor does a team turn on an aircraft none of its members can shoot at. It
+            **	left its target and drove after the attacker, tanks and artillery alike, for as
+            **	long as that stayed in the air.
+            */
+            if (source && !Is_A_Member(source) && Member && Member->What_Am_I() != RTTI_AIRCRAFT
+                && Can_Reach(source)) {
                 if (Target != source->As_Target()) {
 
                     /*
@@ -1096,11 +1137,11 @@ void TeamClass::Took_Damage(FootClass*, ResultType result, TechnoClass* source)
 void TeamClass::Coordinate_Attack(void)
 {
     Validate();
-    if (!Target_Legal(Target)) {
+    if (!Target_Legal(Target) || !Can_Reach(As_Techno(Target))) {
         Target = MissionTarget;
     }
 
-    if (!Target_Legal(Target)) {
+    if (!Target_Legal(Target) || !Can_Reach(As_Techno(Target))) {
         IsNextMission = true;
 
     } else {
@@ -1119,7 +1160,7 @@ void TeamClass::Coordinate_Attack(void)
                     unit->Assign_Destination(TARGET_NONE);
                 }
 
-                if (unit->TarCom != Target) {
+                if (unit->TarCom != Target && Can_Reach_With(unit, As_Techno(Target))) {
                     unit->Assign_Target(Target);
                 }
             }

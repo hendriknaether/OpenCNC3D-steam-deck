@@ -2853,6 +2853,7 @@ static const char* SMOKE_LIT_FS =
     "uniform float uRef;\n"            /* the mean shading of a typical puff */
     "uniform float uStrength;\n"
     "uniform float uSoft;\n"           /* the ball's half depth, puff radii, 0 = none */
+    "uniform float uFoot;\n"           /* a flame's card: its foot rounded off, 0 = none */
     "varying vec4  vCol;\n"
     "varying vec3  vW;\n"
     "varying vec2  vCorner;\n"
@@ -2883,6 +2884,7 @@ static const char* SMOKE_LIT_FS =
     "    vec3 alb = objectDecode(c.rgb);\n"
     "    vec3 lit = alb * max(m, 0.0);\n"
     "    float a = c.a;\n"
+    "    if (uFoot > 0.0) a *= smoothstep(0.0, uFoot, vCorner.y + 1.0 - uFoot * vCorner.x * vCorner.x);\n"
     "    if (uSoft > 0.0) {\n"
     "        vec2 uv = (gl_FragCoord.xy - uVP.xy) / uVP.zw;\n"
     "        float d = texture2D(uDepth, uv).r;\n"
@@ -2927,9 +2929,21 @@ static bool smoke_lit_want(void)
 
 /* Which particles of a draw slot may be lit: 0 none, 1 every standing particle, 2 the
    standing ones that are grey puffs (smoke_lit_particle). */
+/* THE FLAMES go down with the smoke, unlit and in their own colours, for its soft depth
+   and a rounded foot: a flame's card stands partly below the ground it burns on, which cut
+   it off there in a straight line, and its art is opaque down to its last row, which ends
+   in one wherever it stands. A large fire showed both plainly.
+   OPENCNC3D_FIRE_SOFT=0 draws them as before. */
+static const int SMOKE_LIT_FLAME = 3;
+static bool fire_soft_on(void)
+{
+    static const bool on = [](){ const char* p = getenv("OPENCNC3D_FIRE_SOFT"); return !p || strcmp(p, "0"); }();
+    return on;
+}
 static int smoke_lit_slot(int slot)
 {
-    if (slot < 10) return slot == 6 ? 1 : slot == 0 ? 2 : 0;
+    if (slot < 10) return slot == 6 ? 1 : slot == 0 ? 2
+                        : slot == 5 && g_fx.smoke_soft > 0.0f && fire_soft_on() ? SMOKE_LIT_FLAME : 0;
     const char* sheet = EFX_ENH_SRCSHEET[slot - 10].sheet;
     return (!strcmp(sheet, "SMOKE") || !strcmp(sheet, "LZSMOKE")) ? 1 : 0;
 }
@@ -2942,7 +2956,7 @@ static int smoke_lit_slot(int slot)
 static bool smoke_lit_particle(const EfxPart& p, int mode)
 {
     if (!mode || p.flat) return false;
-    if (mode == 1) return true;
+    if (mode == 1 || mode == SMOKE_LIT_FLAME) return true;
     if (p.muzzleFlash || p.explosionBloom) return false;
     const int hi = p.r > p.g ? (p.r > p.b ? p.r : p.b) : (p.g > p.b ? p.g : p.b);
     const int lo = p.r < p.g ? (p.r < p.b ? p.r : p.b) : (p.g < p.b ? p.g : p.b);
@@ -3069,12 +3083,14 @@ static void smoke_lit_frame(const float* R, const float* U)
 }
 
 /* Switch to the lit program for one slot's cards. */
-static void smoke_lit_use(const float* R, const float* U, float u1, float v1)
+static void smoke_lit_use(const float* R, const float* U, float u1, float v1, bool flame)
 {
     smoke_lit_frame(R, U);
     const GLuint p = g_smokeLitProg;
     fx_glUseProgram(p);
     fx_set2f(p, "uUVMax", u1, v1);
+    fx_set1f(p, "uStrength", flame ? 0.0f : g_fx.smoke_light_strength);
+    fx_set1f(p, "uFoot", flame ? 0.5f : 0.0f);
     /* the march toward the sun in this slot's texcoords: across the card is u, and up
        the card is toward v = 0 */
     const float sl = sqrtf(g_smokeLitSun[0] * g_smokeLitSun[0] + g_smokeLitSun[1] * g_smokeLitSun[1]);
@@ -3216,7 +3232,7 @@ static void efx_draw_particles(const float* R, const float* U, bool explosionOnl
         for (int litPass = 0; litPass < 2; litPass++) {
         const bool lit = litPass == 1;
         if (lit ? nLit == 0 : litMode && nUnlit == 0) continue;
-        if (lit) smoke_lit_use(R, U, u1, v1);
+        if (lit) smoke_lit_use(R, U, u1, v1, litMode == SMOKE_LIT_FLAME);
         for (int fr = 0; fr < s->frames && fr < 16; fr++) {
             const int k = slot * 16 + fr;
             const int lo = bucket[k], hi = bucket[k + 1 > EFX_NBUCKET ? EFX_NBUCKET : k + 1];
@@ -3256,7 +3272,7 @@ static void efx_draw_particles(const float* R, const float* U, bool explosionOnl
                 /* Overlapping Enhanced smoke/landing flares were reading as solid
                    cards. Keep their source fade curve and reduce optical density;
                    flames, sparks, ground marks and original modes are unchanged. */
-                if (g_fx.enabled && smoke_lit_particle(p,smokeMode)) ai=(ai*65+50)/100;
+                if (g_fx.enabled && smokeMode != SMOKE_LIT_FLAME && smoke_lit_particle(p,smokeMode)) ai=(ai*65+50)/100;
                 /* A flat particle lies on the ground: world east and world north as its
                    axes, which winds it the way a camera-facing one is wound as seen from
                    above. */
