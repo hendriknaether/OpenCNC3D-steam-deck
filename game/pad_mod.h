@@ -160,6 +160,7 @@ static void pad_after_events(bool sim_over, bool live, int w, int h, float sx, f
     g_pf.live = live && !sim_over && pad_active();
     /* an armed verb is placed by a click, whatever size the frame has */
     g_pf.half = click_mode_active() ? 0.0f : pad_frame() * sy;
+    g_pf.swell = pad_swell() * sy;
 }
 
 /* padframe C R HALF | at TYPE N HALF [DC DR] | take | off -- the frame as a controller would
@@ -194,7 +195,7 @@ static void pad_frame_script(const char* arg, int w, int h)
     }
     g_mouseScrC = ac = c; g_mouseScrR = ar = r;
     update_cursor(w, h);
-    g_pf.live = true; g_pf.aimed = false; g_pf.half = half; g_pf.at = 0;
+    g_pf.live = true; g_pf.aimed = false; g_pf.half = half; g_pf.swell = 0.0f; g_pf.at = 0;
     if (half <= 0.0f) pad_aim(c, r, w, h, false, &ac, &ar, &snap);
     std::vector<ScreenPoly> in;
     pad_box_corners(c, r, half, w, h, b);

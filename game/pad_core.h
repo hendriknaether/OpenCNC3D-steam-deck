@@ -68,6 +68,7 @@ typedef struct PadOut {
     float camx, camy;               /* camera push, -1..1                                 */
     float box;                      /* the growing box's half height, 0 when there is none */
     float frame;                    /* the frame's, 0 when it is small                    */
+    float swell;                    /* how much a held button has added to a small one    */
     int   wheel, slice;             /* the open wheel (PADW_*), what it points at or -1   */
     int   count;
     PadAct act[PAD_MAX_ACTS];
@@ -82,16 +83,15 @@ typedef struct PadTune {
     float menu_speed;       /* the same in a menu, where everything is near               */
     float trig_on, trig_off;/* a trigger is a button with two thresholds, so it cannot
                                chatter around one                                         */
-    double hold_ms;         /* primary held this long shows the growing box, and let go   */
-    double tap_ms;          /* before this it was still a tap: the box can start early
-                               without a slow press losing its order                      */
+    double hold_ms;         /* primary let go before this was a tap, after it a box. The
+                               frame grows from the press on, whichever it will be        */
     double save_ms;         /* a direction held this long saves the group                 */
     double double_ms;       /* the longest gap inside a double tap                        */
     float double_dist;      /* and the furthest travel, in window heights                 */
     float box_min, box_max; /* the box's half height, in window heights                   */
-    float box_from;         /* a held button's box starts here, by the small frame's size */
+    float box_from;         /* the small frame's (pad_frame.h), where a held button starts */
     float box_secs;         /* time to grow from there to the largest                     */
-    float box_curve;        /* above 1 it starts slowly and gets faster as it gets larger */
+    float box_curve;        /* above 1 it starts slowly and gets faster                   */
     float frame_rate;       /* L1 and the stick, or a held button: e-folds a second       */
     float frame_step;       /* and what one press of the button does at once              */
     float frame_first;      /* the size View brings before there was another              */
@@ -106,8 +106,8 @@ static PadTune pad_tune_default(void)
     PadTune t;
     t.dead = 0.18f;  t.outer = 0.96f; t.curve = 1.8f;  t.speed = 2.4f; t.menu_speed = 1.35f;
     t.trig_on = 0.50f; t.trig_off = 0.35f;
-    t.hold_ms = 130.0; t.tap_ms = 230.0; t.save_ms = 600.0; t.double_ms = 350.0; t.double_dist = 0.05f;
-    t.box_min = 0.05f; t.box_max = 0.42f; t.box_from = 0.03f; t.box_secs = 1.3f; t.box_curve = 1.3f;
+    t.hold_ms = 230.0; t.save_ms = 600.0; t.double_ms = 350.0; t.double_dist = 0.05f;
+    t.box_min = 0.05f; t.box_max = 0.42f; t.box_from = 17.0f / 800.0f; t.box_secs = 1.3f; t.box_curve = 1.8f;
     t.frame_rate = 1.9f; t.frame_step = 1.3f; t.frame_first = 0.16f;
     t.rep_first = 400.0; t.rep_next = 120.0;
     t.wheel_on = 0.55f; t.wheel_off = 0.35f; t.wheel_stay = 0.10f; t.wheel_ms = 220.0;
@@ -123,7 +123,7 @@ typedef struct PadCore {
     int      ldown;         /* a left press has been sent and not yet its release         */
     int      pend;          /* primary is down on the field and not yet a tap or a box    */
     int      boxing;
-    double   pend_at, box_at;
+    double   pend_at;
     double   tap_at;        /* the last click, for the double tap                         */
     float    tap_x, tap_y;  /* how far the pointer has moved since                        */
     int      tap_n;
@@ -175,12 +175,15 @@ static void pad_stick(const PadTune* t, float x, float y, float curve, float* ox
     *oy = y / m * k;
 }
 
+/* A held button makes the frame larger from the press on: hardly at first, so a tap's
+   frame stays where it was aimed, and then faster. By the time and not by the size: a large
+   frame starts as slowly. */
 static float pad_box_size(const PadCore* c, const PadEnv* e)
 {
-    float k = (float)((e->now - c->box_at) / 1000.0) / c->tune.box_secs;
-    if (k < 0.0f) k = 0.0f;
-    if (k > 1.0f) k = 1.0f;
-    return (c->tune.box_from + (c->tune.box_max - c->tune.box_from) * powf(k, c->tune.box_curve)) * e->height;
+    float k = (float)((e->now - c->pend_at) / 1000.0) / c->tune.box_secs;
+    float size = c->frame > 0.0f ? c->frame : c->tune.box_from;
+    if (k > 0.0f) size += (c->tune.box_max - c->tune.box_from) * powf(k, c->tune.box_curve);
+    return (size < c->tune.box_max ? size : c->tune.box_max) * e->height;
 }
 
 /* THE FRAME'S SIZE keeps until something is selected (pad_frame_small) or View is pressed.
@@ -385,24 +388,18 @@ static void pad_core_step(PadCore* c, const PadIn* in, const PadEnv* e, PadOut* 
     if (c->pend && !e->armed && !(up & PADB_PRIMARY) && e->now - c->pend_at >= c->tune.hold_ms) {
         c->pend = 0;
         c->boxing = 1;
-        c->box_at = e->now;
-        if (c->frame > c->tune.box_from)        /* a large frame grows on from where it is */
-            c->box_at -= 1000.0 * c->tune.box_secs
-                       * powf((c->frame - c->tune.box_from) / (c->tune.box_max - c->tune.box_from),
-                              1.0f / c->tune.box_curve);
     }
     if (up & PADB_PRIMARY) {
         if (c->pend && c->frame > 0.0f && !e->armed) {  /* a large frame selects and never orders */
-            pad_emit(o, PADA_BOX_DONE, 0, c->frame * e->height);
+            pad_emit(o, PADA_BOX_DONE, 0, pad_box_size(c, e));
             c->tap_at = -1e9;
         } else if (c->pend) pad_emit(o, PADA_TAP, pad_click_count(c, e), 0.0f);
-        else if (c->boxing && c->frame <= 0.0f && e->now - c->pend_at < c->tune.tap_ms)
-            pad_emit(o, PADA_TAP, pad_click_count(c, e), 0.0f);
         else if (c->boxing) pad_emit(o, PADA_BOX_DONE, 0, pad_box_size(c, e));
         else if (c->ldown) pad_emit(o, PADA_LUP, c->tap_n, 0.0f);
         c->pend = c->boxing = c->ldown = 0;
     }
-    if (c->boxing) o->box = pad_box_size(c, e);
+    if (c->boxing || (c->pend && !e->armed && c->frame > 0.0f)) o->box = pad_box_size(c, e);
+    else if (c->pend && !e->armed) o->swell = pad_box_size(c, e) - c->tune.box_from * e->height;
 
     if (down & PADB_MENU) pad_emit(o, e->mission ? PADA_ESCAPE : PADA_ENTER, 0, 0.0f);
 

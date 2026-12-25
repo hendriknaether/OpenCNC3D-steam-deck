@@ -21,6 +21,7 @@ static struct PadFrame {
     bool  own;                      /* and it is the player's                             */
     int   kind, id;                 /* that object                                        */
     float half;                     /* the large frame's half height in pixels, 0: small  */
+    float swell;                    /* what a held A has added to a small one, in pixels  */
     float edge[4];                  /* where its sides are drawn, from the pointer        */
     Uint32 at;                      /* when they were last moved                          */
     int   lit;                      /* the units lit up last, for padframe                */
@@ -120,7 +121,7 @@ static void pad_draw_frame(int w, int h)
         if (!in.empty()) state = PF_SELECT;
         g_pf.lit = (int)in.size();
     } else {
-        const float half = 17.0f * u;
+        const float half = 17.0f * u;             /* PadTune.box_from */
         b[0] = c - half; b[1] = r - half; b[2] = c + half; b[3] = r + half;
         int at = -1;
         if (g_pf.aimed) {
@@ -137,6 +138,7 @@ static void pad_draw_frame(int w, int h)
                 onto = true;
             }
         }
+        b[0] -= g_pf.swell; b[1] -= g_pf.swell; b[2] += g_pf.swell; b[3] += g_pf.swell;
         g_pf.lit = 0;
     }
 

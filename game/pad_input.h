@@ -51,6 +51,7 @@ int  pad_active(void);                      /* the controller was used last     
 void pad_camera(float* x, float* y);        /* -1..1 each                                 */
 float pad_frame(void);                      /* the frame's half height, in window points,
                                                a growing box's too; 0 when it is small    */
+float pad_swell(void);                      /* and what a held A has added to a small one  */
 void pad_frame_reset(void);                 /* something was selected: small again        */
 int  pad_wheel(int* slice);                 /* the open wheel, PADW_* (pad_core.h), or 0  */
 void pad_wheel_close(void);

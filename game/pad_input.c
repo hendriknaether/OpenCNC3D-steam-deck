@@ -28,7 +28,7 @@ static float      s_x, s_y;             /* the pointer, in window points        
 static int        s_have;               /* and it is known                                */
 static int        s_active;             /* the controller was used last                   */
 static int        s_add;                /* L1                                             */
-static float      s_camx, s_camy, s_box, s_frame;
+static float      s_camx, s_camy, s_box, s_frame, s_swell;
 static unsigned   s_keys;               /* the frame's two keys, held                     */
 static int        s_wheel, s_slice = -1;
 static float      s_press_x, s_press_y; /* where the current press would land             */
@@ -269,7 +269,7 @@ static void pad_step(void)
         s_core.mute = ~0u;
         s_core.prev = 0;
         for (i = 0; i < out.count; i++) pad_carry_out(&out.act[i], id);
-        s_camx = s_camy = s_box = 0.0f;
+        s_camx = s_camy = s_box = s_swell = 0.0f;
         s_keys = 0;
         s_wheel = 0; s_slice = -1;
         s_add = 0;
@@ -295,7 +295,7 @@ static void pad_step(void)
     pend = s_core.pend;
     pad_core_step(&s_core, &in, &env, &out);
     s_add = s_mission && (s_core.prev & PADB_L1);
-    s_camx = out.camx; s_camy = out.camy; s_box = out.box; s_frame = out.frame;
+    s_camx = out.camx; s_camy = out.camy; s_box = out.box; s_frame = out.frame; s_swell = out.swell;
     s_wheel = out.wheel; s_slice = out.slice;
 
     if (s_core.prev || out.dx != 0.0f || out.dy != 0.0f || s_camx != 0.0f || s_camy != 0.0f)
@@ -410,6 +410,8 @@ int pad_active(void) { return s_active; }
 void pad_camera(float* x, float* y) { *x = s_camx; *y = s_camy; }
 
 float pad_frame(void) { return s_box > 0.0f ? s_box : s_frame; }
+
+float pad_swell(void) { return s_swell; }
 
 void pad_frame_reset(void) { pad_frame_small(&s_core); s_frame = 0.0f; }
 
