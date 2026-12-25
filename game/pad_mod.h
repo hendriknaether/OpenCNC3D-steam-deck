@@ -38,7 +38,7 @@ static bool pad_aim(float c, float r, int w, int h, bool add, float* ac, float* 
             && BrainProbe(px, py) == CUR_ACTION_ATTACK;
     };
     *snap = false;
-    g_pf.aimed = false;
+    g_pf.aimed = false; g_hbAimId = -1;
     const PickInfo exact = pick_at(c, r, w, h);
     if (exact.index >= 0 && exact.index < (int)g_objects.size()
         && g_objects[exact.index].kind != K_TERRAIN && visible(g_objects[exact.index]))
@@ -62,6 +62,7 @@ static bool pad_aim(float c, float r, int w, int h, bool add, float* ac, float* 
         *snap = true;
         g_pf.aimed = true;
         g_pf.own = own; g_pf.kind = (int)o.kind; g_pf.id = o.id;
+        g_hbAimKind = g_pf.kind; g_hbAimId = g_pf.id;
     }
     return *snap;
 }
@@ -73,6 +74,7 @@ static bool pad_aim(float c, float r, int w, int h, bool add, float* ac, float* 
 static void pad_before_events(bool live, int w, int h, float sx, float sy)
 {
     g_pf.live = g_pf.aimed = false;
+    g_hbAimId = -1; g_hbAimOff = 0;
     if (!live) return;
     PadMission m;
     memset(&m, 0, sizeof m);
@@ -161,6 +163,7 @@ static void pad_after_events(bool sim_over, bool live, int w, int h, float sx, f
     /* an armed verb is placed by a click, whatever size the frame has */
     g_pf.half = click_mode_active() ? 0.0f : pad_frame() * sy;
     g_pf.swell = pad_swell() * sy;
+    g_hbAimOff = g_pf.live && g_pf.half > 0.0f;
     int px = 0, py = 0;
     pad_get_mouse_state(&px, &py);
     g_pf.ground = pad_on_map((float)px * sx, (float)py * sy, w, h);
@@ -198,6 +201,7 @@ static void pad_frame_script(const char* arg, int w, int h)
     }
     g_mouseScrC = ac = c; g_mouseScrR = ar = r;
     update_cursor(w, h);
+    g_hbAimId = -1; g_hbAimOff = half > 0.0f;
     g_pf.live = true; g_pf.aimed = false; g_pf.half = half; g_pf.swell = 0.0f; g_pf.at = 0; g_pf.ground = false;
     if (half <= 0.0f) pad_aim(c, r, w, h, false, &ac, &ar, &snap);
     std::vector<ScreenPoly> in;

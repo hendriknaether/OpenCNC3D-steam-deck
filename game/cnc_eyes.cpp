@@ -31303,9 +31303,42 @@ static void shroud_dispatch_draw(void)
  *      identified, so we use 0.
  * ---------------------------------------------------------------------------------- */
 
+/* UNDER ENHANCED THE BAR IS WIDER AND IN BLOCKS. The cartridge's is three pixels wide on a
+   handheld's screen, and how full it is has to be guessed from its length. What it
+   measures and where the colours change stay; it stands a little off the object, clear of
+   the controller's frame, a small object's is taller, so that its blocks can be told apart,
+   and the colours are brighter. N64 and Classic keep the bars of their own games. */
+static const float HB_THIN  = 16.0f / 256.0f;       /* the cartridge's 16 leptons */
+static const float HB_BOLD  = 60.0f / 256.0f;
+static const float HB_OFF   = 18.0f / 256.0f;
+static const float HB_BLOCK = 0.27f;                /* one block and its gap, in cells */
+
+static bool hb_bold(void)
+{
+    return !g_fx.dos_classic && fx_mode_of(&g_fx) == FX_MODE_ENHANCED;
+}
+
+static void hb_hover_find(int fbw, int fbh)
+{
+    g_hbHovId = -1;
+    if (!g_cursorOn || !g_cursorOnMap || g_mouseScrC < 0.0f || g_optOpen || g_editOn || g_hbAimOff)
+        return;
+    if (g_hbAimId >= 0) { g_hbHovKind = g_hbAimKind; g_hbHovId = g_hbAimId; return; }
+    const int i = pick_at(g_mouseScrC, g_mouseScrR, fbw, fbh).index;
+    if (i < 0 || i >= (int)g_objects.size()) return;
+    g_hbHovKind = (int)g_objects[i].kind;
+    g_hbHovId   = g_objects[i].id;
+}
+
+static bool hb_wanted(const SimObject& o)
+{
+    const bool hovered = g_hbHovId >= 0 && o.id == g_hbHovId && (int)o.kind == g_hbHovKind;
+    return hb_should_show(o.str, o.maxstr, hovered || is_selected(o) ? 1 : 0) != 0;
+}
+
 struct HBar {
     size_t idx;                  /* into g_objects                                   */
-    float  x0, x1;               /* world X span, 16 leptons wide                    */
+    float  x0, x1;               /* world X span, hb_width() wide                    */
     float  z;                    /* the world plane the quads stand in               */
     float  yBot, yFill, yTop;    /* world Y: ground, top of the fill, top of the bar */
 };
@@ -31354,6 +31387,17 @@ static float hb_height_scale(void)
     return g_dist / N64_DIST_DEF;
 }
 
+static float hb_width(void)
+{
+    return hb_bold() ? HB_BOLD * hb_height_scale() : HB_THIN;
+}
+
+/* How far the bar stands off the object's own left edge. */
+static float hb_off(void)
+{
+    return hb_bold() ? HB_OFF * hb_height_scale() : 0.0f;
+}
+
 /* The decision loop, shared by the draw pass and hbdump so the dump can never claim a
    bar the frame did not draw. */
 static std::vector<HBar> collect_health_bars(int fbw, int fbh)
@@ -31369,7 +31413,7 @@ static std::vector<HBar> collect_health_bars(int fbw, int fbh)
             continue;                     /* trees and anims have no health bar */
         if (!visible(o))
             continue;
-        if (!hb_should_show(o.str, o.maxstr, is_selected(o) ? 1 : 0))
+        if (!hb_wanted(o))
             continue;
         /* No dimw means a brain older than the export. Draw nothing rather than invent
            a length: a guessed bar is worse than no bar. */
@@ -31392,11 +31436,16 @@ static std::vector<HBar> collect_health_bars(int fbw, int fbh)
            quantises in 1/24-cell steps -- and there is NO Bound(1,..) minimum: at zero
            health the fill really is zero, unlike the 1995 game's one-pixel sliver. */
         const float L = (float)dimw / 24.0f;
-        const float F = (float)((int)((float)ratio / 256.0f * (float)dimw)) / 24.0f;
+        float F = (float)((int)((float)ratio / 256.0f * (float)dimw)) / 24.0f;
+        float T = L;
+        if (hb_bold()) {
+            T = std::max(L, o.kind == K_INFANTRY ? 0.85f : 1.1f);
+            F = T * std::min(1.0f, (float)ratio / 256.0f);
+        }
         HBar b;
         b.idx  = i;
-        b.x1   = o.wx - L * 0.5f;          /* the object's own left edge */
-        b.x0   = b.x1 - 16.0f / 256.0f;    /* 16 leptons wide            */
+        b.x1   = o.wx - L * 0.5f - hb_off();   /* the object's own left edge */
+        b.x0   = b.x1 - hb_width();
         b.z    = o.wz + overlay_zoff(o);   /* Class->vtbl[+0x1C]; 0 for non-buildings */
         /* AIRBORNE: the cartridge lifts the strip by Altitude*10 leptons for
            RTTI_AIRCRAFT (ROM 0x17645C). Registered in known-gap notes as owed since the
@@ -31406,14 +31455,46 @@ static std::vector<HBar> collect_health_bars(int fbw, int fbh)
         b.yBot = terrain_y((b.x0 + b.x1) * 0.5f, b.z) + o.ylift + alt_lift(o);
         /* (shorter nearer in than the default zoom under Enhanced, hb_height_scale) */
         b.yFill = b.yBot + F * hscale;
-        b.yTop  = b.yBot + L * hscale;
+        b.yTop  = b.yBot + T * hscale;
         out.push_back(b);
     }
     return out;
 }
 
+static void hb_quad(float x0, float y0, float x1, float y1, float z)
+{
+    if (x1 <= x0 || y1 <= y0) return;
+    glVertex3f(x0, y0, z); glVertex3f(x1, y0, z); glVertex3f(x1, y1, z); glVertex3f(x0, y1, z);
+}
+
+/* Blocks on a dark plate. The one the health ends in is lit as far as it goes, so nothing
+   of the measure is lost. No two quads overlap: they lie in one plane and write depth. */
+static void hb_blocks(const HBar& b, unsigned ratio256, float ratio)
+{
+    float r = 0.28f, g = 1.0f, bl = 0.30f;                  /* hb_colour's thresholds */
+    if (ratio256 < 0x3F)      { r = 1.0f; g = 0.16f; bl = 0.10f; }
+    else if (ratio256 < 0x7F) { r = 1.0f; g = 0.86f; bl = 0.18f; }
+    const float L = b.yTop - b.yBot, wide = b.x1 - b.x0, e = wide * 0.15f;
+    const int   n = std::max(4, (int)(L / (HB_BLOCK * wide / HB_BOLD) + 0.5f));
+    const float step = (L - e) / (float)n, lit = std::min(1.0f, std::max(0.0f, ratio)) * (float)n;
+    glColor3f(0.02f, 0.02f, 0.02f);
+    hb_quad(b.x0, b.yBot, b.x0 + e, b.yTop, b.z);
+    hb_quad(b.x1 - e, b.yBot, b.x1, b.yTop, b.z);
+    for (int i = 0; i <= n; i++)
+        hb_quad(b.x0 + e, b.yBot + step * (float)i, b.x1 - e, b.yBot + step * (float)i + e, b.z);
+    for (int i = 0; i < n; i++) {
+        const float y0 = b.yBot + step * (float)i + e, y1 = b.yBot + step * (float)(i + 1);
+        const float ym = y0 + (y1 - y0) * std::min(1.0f, std::max(0.0f, lit - (float)i));
+        glColor3f(r, g, bl);
+        hb_quad(b.x0 + e, y0, b.x1 - e, ym, b.z);
+        glColor3f(0.05f + r * 0.17f, 0.05f + g * 0.17f, 0.05f + bl * 0.17f);
+        hb_quad(b.x0 + e, ym, b.x1 - e, y1, b.z);
+    }
+}
+
 static void draw_health_bars(int fbw, int fbh)
 {
+    hb_hover_find(fbw, fbh);
     const std::vector<HBar> bars = collect_health_bars(fbw, fbh);
     if (bars.empty())
         return;
@@ -31429,6 +31510,10 @@ static void draw_health_bars(int fbw, int fbh)
         const SimObject& o = g_objects[b.idx];
         float r, g, bl;
         hb_colour(hb_ratio256(o.str, o.maxstr), &r, &g, &bl);
+        if (hb_bold()) {
+            hb_blocks(b, hb_ratio256(o.str, o.maxstr), o.maxstr > 0 ? (float)o.str / (float)o.maxstr : 1.0f);
+            continue;
+        }
         if (b.yFill > b.yBot) {
             glColor3f(r, g, bl);
             glVertex3f(b.x0, b.yBot,  b.z);
@@ -31550,7 +31635,7 @@ static std::vector<PipRow> collect_pip_rows(void)
            InfantryTypeClass never overrides Max_Pips, so drawing it would put a hollow
            bar beside every rifleman. -1 is a brain older than the export. */
         if (o.maxpips <= 0) continue;
-        if (!hb_should_show(o.str, o.maxstr, is_selected(o) ? 1 : 0)) continue;
+        if (!hb_wanted(o)) continue;
         if (o.dimw <= 0) continue;
         int dimw = o.dimw;
         /* (by the health bar's own rule, so the two strips stay together) */
@@ -31566,7 +31651,7 @@ static std::vector<PipRow> collect_pip_rows(void)
         const float pitch = 48.0f / 256.0f;              /* *0x80097AF4, in cells    */
         PipRow r;
         r.idx   = i;
-        r.x1    = (o.wx - L * 0.5f) - 16.0f / 256.0f;    /* west of the health bar   */
+        r.x1    = (o.wx - L * 0.5f) - hb_off() - hb_width(); /* west of the health bar   */
         r.x0    = r.x1 - 48.0f / 256.0f;                 /* the pip is 48 wide too   */
         r.z     = o.wz + overlay_zoff(o);  /* the same offset, from the same helper */
         /* Same altitude lift as the health bar, from the same helper, so the two strips
@@ -44160,6 +44245,7 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
     } else if (!strcmp(cmd, "hbdump")) {
         /* Every bar the NEXT frame will draw, with the engine arithmetic shown. The
            same collector feeds the draw pass, so this cannot claim an undrawn bar. */
+        hb_hover_find(fbw, fbh);
         const std::vector<HBar> bars = collect_health_bars(fbw, fbh);
         printf("HBDUMP-BEGIN count=%zu\n", bars.size());
         for (size_t i = 0; i < bars.size(); i++) {

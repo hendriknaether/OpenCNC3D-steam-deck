@@ -40,6 +40,9 @@ the selection and keeps its size. If nothing is inside, the selection stays as i
 Change the size with L1 and the right stick, with R4 and L4 on a Deck (Page Up and Page Down
 on a keyboard, while a controller is connected), or by holding A.
 
+What the frame or the mouse points at shows its health, buildings and enemies too, without
+being selected. In the Enhanced look the health bar is wide and made of blocks.
+
 Controller clicks always follow the Classic mouse scheme, whatever the setting.
 
 ## The wheels

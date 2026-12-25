@@ -1263,6 +1263,15 @@ static void hb_colour(unsigned ratio, float* r, float* g, float* b)
     }
 }
 
+/* THE OBJECT UNDER THE POINTER SHOWS ITS HEALTH AS A SELECTED ONE DOES, a building above
+   all: to select one is a press, and its health is often all one wants of it. Found once a
+   frame (hb_hover_find in cnc_eyes.cpp); id -1 is nothing. The controller's frame can have
+   closed round something beside the pointer, and then that is the one (g_hbAim*, pad_mod.h);
+   a large frame points at nothing. */
+static int g_hbHovKind = 0, g_hbHovId = -1;
+static int g_hbAimKind = 0, g_hbAimId = -1;
+static int g_hbAimOff = 0;
+
 /* techno.cpp:1069..1073 (cloak omitted; see header note). */
 static int hb_should_show(int strength, int maxstrength, int selected)
 {
