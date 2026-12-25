@@ -68,6 +68,13 @@ static void box(void)
     CHECK(a > 0 && O.box > a); run(5000); CHECK(fabsf(O.box - 0.42f * 800) < 0.01f);
     I.buttons = 0; run(10);
     CHECK(seen[PADA_BOX_DONE] == 1 && seen[PADA_TAP] == 0 && fabsf(f_of[PADA_BOX_DONE] - 336) < 0.01f && O.box == 0);
+    /* it shows early and small, starts slowly and gets faster; let go early it was a tap */
+    fresh(1, 1); I.buttons = PADB_A; run(160); a = O.box; CHECK(a > 0 && a < 0.04f * 800);
+    { float b, d; run(300); b = O.box - a; a = O.box; run(300); d = O.box - a; CHECK(d > b * 1.1f && d < b * 1.6f); }
+    I.buttons = 0; run(10); CHECK(seen[PADA_BOX_DONE] == 1);
+    fresh(1, 1); press(PADB_A, 200); CHECK(seen[PADA_TAP] == 1 && arg_of[PADA_TAP] == 1 && total() == 1 && O.box == 0);
+    run(100); press(PADB_A, 60); CHECK(arg_of[PADA_TAP] == 2);
+    fresh(1, 1); press(PADB_A, 260); CHECK(seen[PADA_BOX_DONE] == 1 && !seen[PADA_TAP]);
     /* B drops it, does not also deselect, and the held button is spent */
     fresh(1, 1); I.buttons = PADB_A; run(400); I.buttons |= PADB_B; run(50);
     CHECK(seen[PADA_BOX_CANCEL] == 1 && seen[PADA_RCLICK] == 0 && O.box == 0);
@@ -97,7 +104,7 @@ static void frame(void)
     /* something was selected: small, and the very next press is a first click */
     pad_frame_small(&C); press(PADB_A, 50); CHECK(seen[PADA_TAP] == 1 && arg_of[PADA_TAP] == 1 && O.frame == 0);
     /* holding A grows on from the size there is, off the field A is an ordinary press */
-    fresh(1, 1); press(PADB_VIEW, 30); I.buttons = PADB_A; run(310); CHECK(O.box >= 128 && O.box < 150);
+    fresh(1, 1); press(PADB_VIEW, 30); I.buttons = PADB_A; run(310); CHECK(O.box >= 128 && O.box < 190);
     E.field = 0; I.buttons = 0; run(10); seen[PADA_BOX_DONE] = 0; press(PADB_A, 50); CHECK(seen[PADA_LDOWN] == 1 && !seen[PADA_BOX_DONE]);
     /* B takes a large frame back before it deselects; with an armed verb it is the verb's */
     fresh(1, 1); press(PADB_VIEW, 30); press(PADB_B, 30); CHECK(O.frame == 0 && total() == 0);
